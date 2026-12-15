@@ -48,4 +48,6 @@ export default async () => {
   return new Response(JSON.stringify({ users: byUser.size, sent }), { headers: { 'Content-Type': 'application/json' } })
 }
 
-export const config: Config = { schedule: '@hourly' }
+// Planification désactivée tant que les notifications push ne sont pas configurées
+// (clés VAPID absentes). Pour la réactiver, remplacer {} par { schedule: '@hourly' }.
+export const config: Config = {}
