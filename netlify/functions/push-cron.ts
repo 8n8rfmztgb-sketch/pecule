@@ -7,7 +7,12 @@ import { migrate } from '../../src/lib/merge'
 
 const MAX_PER_RUN = 3
 
+// Tant que la planification est désactivée, la fonction refuse tout appel :
+// sinon n'importe qui pourrait la déclencher par son adresse web.
+const ENABLED = false
+
 export default async () => {
+  if (!ENABLED) return new Response('Not found', { status: 404 })
   const db = admin()
   const { data: subs, error } = await db.from('push_subscriptions').select('id, user_id, endpoint, p256dh, auth, timezone')
   if (error) { console.error(error); return new Response('erreur', { status: 500 }) }
@@ -49,5 +54,5 @@ export default async () => {
 }
 
 // Planification désactivée tant que les notifications push ne sont pas configurées
-// (clés VAPID absentes). Pour la réactiver, remplacer {} par { schedule: '@hourly' }.
+// (clés VAPID absentes). Pour la réactiver : ENABLED = true et { schedule: '@hourly' }.
 export const config: Config = {}
