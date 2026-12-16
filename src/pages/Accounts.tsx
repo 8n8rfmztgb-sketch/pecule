@@ -103,12 +103,21 @@ function AccountSheet({ value, onClose }: { value: Partial<Account> | null; onCl
   const [confirm, node] = useConfirm()
   const [f, setF] = useState<Partial<Account>>({})
   const [balance, setBalance] = useState('')
+  // Texte saisi tel quel : convertir à chaque frappe effaçait la virgule (« 2, » devenait « 2 »)
+  const [rateStr, setRateStr] = useState('')
+  const [ceilStr, setCeilStr] = useState('')
   const [k, setK] = useState('')
   const key = value ? value.id ?? 'new' : ''
   const current = value?.id ? accountBalance(data, value as Account) : 0
   if (key !== k) {
     setK(key)
-    if (value) { setF(value); setBalance(value.id ? String(Math.abs(current)).replace('.', ',') : '') }
+    if (value) {
+      setF(value)
+      // Un crédit s'affiche en positif (capital restant dû) ; un compte à découvert garde son signe moins
+      setBalance(value.id ? String(value.type === 'credit' ? Math.abs(current) : current).replace('.', ',') : '')
+      setRateStr(value.rate !== undefined ? String(value.rate).replace('.', ',') : '')
+      setCeilStr(value.ceiling !== undefined ? String(value.ceiling).replace('.', ',') : '')
+    }
   }
   const b = parseAmount(balance || '0')
   const valid = f.name?.trim() && f.type && Number.isFinite(b)
@@ -146,10 +155,10 @@ function AccountSheet({ value, onClose }: { value: Partial<Account> | null; onCl
           <SignedAmountInput value={balance} onChange={setBalance} />
         </Field>
         {(f.type === 'livret' || f.type === 'livret_a' || f.type === 'lep') && (
-          <Field label="Plafond de dépôt (€)" hint="Indiqué par ta banque ou sur service-public.fr. Sert à t’alerter quand le livret est plein."><input className="field" inputMode="decimal" value={f.ceiling !== undefined ? String(f.ceiling).replace('.', ',') : ''} onChange={(e) => { const v = parseAmount(e.target.value); setF({ ...f, ceiling: Number.isFinite(v) ? v : undefined }) }} /></Field>
+          <Field label="Plafond de dépôt (€)" hint="Indiqué par ta banque ou sur service-public.fr. Sert à t’alerter quand le livret est plein."><input className="field" inputMode="decimal" value={ceilStr} onChange={(e) => { const t = e.target.value.replace(/[^0-9.,]/g, ''); setCeilStr(t); const v = parseAmount(t); setF((x) => ({ ...x, ceiling: t && Number.isFinite(v) ? v : undefined })) }} /></Field>
         )}
         {(f.type === 'livret' || f.type === 'livret_a' || f.type === 'lep' || f.type === 'placement' || f.type === 'credit') && (
-          <Field label="Taux annuel (%)"><input className="field" inputMode="decimal" value={f.rate !== undefined ? String(f.rate).replace('.', ',') : ''} onChange={(e) => { const v = parseAmount(e.target.value); setF({ ...f, rate: Number.isFinite(v) ? v : undefined }) }} /></Field>
+          <Field label="Taux annuel (%)"><input className="field" inputMode="decimal" placeholder="Ex. 2,4" value={rateStr} onChange={(e) => { const t = e.target.value.replace(/[^0-9.,]/g, ''); setRateStr(t); const v = parseAmount(t); setF((x) => ({ ...x, rate: t && Number.isFinite(v) ? v : undefined })) }} /></Field>
         )}
         <Field label="Couleur">
           <div className="flex gap-2">{COLORS.map((c) => <button key={c} aria-label={c} onClick={() => setF({ ...f, color: c })} className={cx('h-8 w-8 rounded-full ring-offset-2 ring-offset-[var(--surface-solid)]', f.color === c && 'ring-2 ring-ink')} style={{ background: c }} />)}</div>
