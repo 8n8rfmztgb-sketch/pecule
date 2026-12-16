@@ -1,6 +1,7 @@
 // Dépenses partagées : répartition, remboursements attendus et encaissés.
 import type { AppData, Iou, Transaction } from './types'
 import { alive } from './finance'
+import { settlementTxOf } from './iouLink'
 import { useStore } from './store'
 import { round2, today } from './utils'
 
@@ -42,21 +43,12 @@ export function settleIou(data: AppData, iou: Iou, record = true) {
   upsert('ious', { ...iou, settledAt: new Date().toISOString(), settledTxId })
 }
 
-/** Opération de remboursement liée à un remboursement réglé (lien direct, ou retrouvée pour les anciens) */
-function settlementTx(data: AppData, iou: Iou) {
-  if (iou.settledTxId) return alive(data.transactions).find((t) => t.id === iou.settledTxId)
-  const label = iou.direction === 'owed_to_me' ? `Remboursement de ${iou.person}` : `Remboursement à ${iou.person}`
-  return alive(data.transactions)
-    .filter((t) => t.description === label && Math.abs(t.amount - iou.amount) < 0.005 && (iou.txId ? t.reimbursesTxId === iou.txId : !t.reimbursesTxId))
-    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0]
-}
-
 /** Annule un « reçu » : la personne doit de nouveau, et l'argent encaissé est retiré du solde */
 export function unsettleIou(iouId: string) {
   const { data, upsert, remove } = useStore.getState()
   const iou = data?.ious.find((i) => i.id === iouId)
   if (!data || !iou?.settledAt) return
-  const tx = settlementTx(data, iou)
+  const tx = settlementTxOf(data, iou)
   if (tx) remove('transactions', tx.id)
   upsert('ious', { ...iou, settledAt: undefined, settledTxId: undefined })
 }

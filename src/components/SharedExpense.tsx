@@ -127,20 +127,42 @@ export function SharedManage({ tx, amount, people, setPeople }: { tx: Transactio
   )
 }
 
-/** Revenu : le rattacher à une dépense pour la diminuer */
-export function ReimbursePicker({ on, setOn, value, setValue }: { on: boolean; setOn: (v: boolean) => void; value?: string; setValue: (id?: string) => void }) {
+/** Revenu : le rattacher à une dépense pour la diminuer, et dire qui a remboursé */
+export function ReimbursePicker({ on, setOn, value, setValue, payer, setPayer, onPayer }: {
+  on: boolean; setOn: (v: boolean) => void; value?: string; setValue: (id?: string) => void
+  payer?: string; setPayer?: (iouId?: string) => void; onPayer?: (name: string, amount: number) => void
+}) {
   const data = useData()
   const from = addDays(today(), -90)
   const expenses = alive(data.transactions).filter((t) => t.kind === 'expense' && !t.recurringId && t.date >= from).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60)
   const cats = new Map(data.categories.map((c) => [c.id, c.name]))
+  const pending = value ? iousForTx(data, value).filter((i) => !i.settledAt && i.direction === 'owed_to_me') : []
   return (
     <div className="rounded-2xl bg-surface-2 p-3.5 ring-1 ring-line">
-      <Toggle checked={on} onChange={(v) => { setOn(v); if (!v) setValue(undefined) }} label="C’est un remboursement d’une dépense" desc="Ex. un ami te rend sa part du padel" />
+      <Toggle checked={on} onChange={(v) => { setOn(v); if (!v) { setValue(undefined); setPayer?.(undefined) } }} label="C’est un remboursement d’une dépense" desc="Ex. un ami te rend sa part du padel" />
       {on && (
-        <select className="field mt-3" value={value ?? ''} onChange={(e) => setValue(e.target.value || undefined)} aria-label="Dépense remboursée">
+        <select className="field mt-3" value={value ?? ''} onChange={(e) => { setValue(e.target.value || undefined); setPayer?.(undefined) }} aria-label="Dépense remboursée">
           <option value="">Choisir la dépense…</option>
-          {expenses.map((t) => <option key={t.id} value={t.id}>{fmtDate(t.date, 'day')} · {t.description || cats.get(t.categoryId ?? '') || 'Dépense'} · {fmt(t.amount)}</option>)}
+          {expenses.map((t) => {
+            const due = iousForTx(data, t.id).filter((i) => !i.settledAt).length
+            return <option key={t.id} value={t.id}>{fmtDate(t.date, 'day')} · {t.description || cats.get(t.categoryId ?? '') || 'Dépense'} · {fmt(t.amount)}{due ? ` · ${due} te doi${due > 1 ? 'vent' : 't'}` : ''}</option>
+          })}
         </select>
+      )}
+      {on && setPayer && pending.length > 0 && (
+        <div className="mt-3">
+          <p className="text-[13px] font-semibold">Qui t’a remboursé ?</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {pending.map((i) => (
+              <button key={i.id} type="button" aria-pressed={payer === i.id}
+                onClick={() => { const nextOn = payer !== i.id; setPayer(nextOn ? i.id : undefined); if (nextOn) onPayer?.(i.person, i.amount); haptic(6) }}
+                className={cx('press rounded-full px-3 py-1.5 text-[13.5px] font-medium ring-1', payer === i.id ? 'bg-good text-white ring-good' : 'bg-[var(--surface-solid)] ring-line')}>
+                {i.person} · {fmt(i.amount)}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[11.5px] text-faint">{payer ? 'Cette personne passera en « Reçu » dans la dépense. Supprimer ce remboursement l’annulera.' : 'Facultatif : choisis la personne pour la marquer comme ayant payé.'}</p>
+        </div>
       )}
     </div>
   )

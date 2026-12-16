@@ -3,6 +3,7 @@ import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval'
 import type { AppData, AppNotification, CollectionKey, Entity, Recurring, Settings, Transaction } from './types'
 import { buildInitialData, type StartOptions } from './defaults'
 import { compact, migrate } from './merge'
+import { iouSettledBy } from './iouLink'
 import { dueAutoPosts, transactionFromOccurrence } from './finance'
 import type { Alert } from './alerts'
 import { nowIso, today, uid } from './utils'
@@ -132,11 +133,25 @@ export const useStore = create<Store>((set, get) => {
     },
 
     remove(key, id) {
-      mutate((d) => ({ ...d, [key]: (d[key] as Entity[]).map((x) => (x.id === id ? { ...x, deleted: true, updatedAt: nowIso() } : x)) }))
+      mutate((d) => {
+        const next = { ...d, [key]: (d[key] as Entity[]).map((x) => (x.id === id ? { ...x, deleted: true, updatedAt: nowIso() } : x)) }
+        // Supprimer l'encaissement d'un remboursement : la personne doit de nouveau (le lien est gardé pour « Annuler »)
+        if (key === 'transactions') {
+          const tx = d.transactions.find((t) => t.id === id)
+          const iou = tx && iouSettledBy(d, tx)
+          if (iou) next.ious = d.ious.map((i) => (i.id === iou.id ? { ...i, settledAt: undefined, settledTxId: id, updatedAt: nowIso() } : i))
+        }
+        return next
+      })
     },
 
     restore(key, id) {
-      mutate((d) => ({ ...d, [key]: (d[key] as Entity[]).map((x) => (x.id === id ? { ...x, deleted: false, updatedAt: nowIso() } : x)) }))
+      mutate((d) => {
+        const next = { ...d, [key]: (d[key] as Entity[]).map((x) => (x.id === id ? { ...x, deleted: false, updatedAt: nowIso() } : x)) }
+        // Restaurer cet encaissement : la personne redevient « remboursée »
+        if (key === 'transactions') next.ious = d.ious.map((i) => (!i.deleted && !i.settledAt && i.settledTxId === id ? { ...i, settledAt: nowIso(), updatedAt: nowIso() } : i))
+        return next
+      })
     },
 
     updateSettings(patch) {

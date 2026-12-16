@@ -53,6 +53,7 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
   const [people, setPeople] = useState<SharedPerson[]>(() => (edit ? iousForTx(data, edit.id) : []).map((i) => ({ key: i.id, iouId: i.id, name: i.person, settled: Boolean(i.settledAt), paid: i.amount })))
   const [isRefund, setIsRefund] = useState(Boolean(src.reimbursesTxId))
   const [refundOf, setRefundOf] = useState<string | undefined>(src.reimbursesTxId)
+  const [payer, setPayer] = useState<string | undefined>()
   const [goalId, setGoalId] = useState<string | undefined>(src.goalId)
   const [receiptId, setReceiptId] = useState(src.receiptId)
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null)
@@ -108,6 +109,11 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
     const goalBefore = goalId ? data.goals.find((g) => g.id === goalId) : undefined
     const before = goalBefore ? goalSaved(data, goalBefore) : 0
     const id = upsert('transactions', tx as any)
+    // Remboursement saisi à la main : la personne choisie passe en « Reçu », liée à cette opération
+    if (!edit && kind === 'income' && refundTx && payer) {
+      const iou = useStore.getState().data!.ious.find((i) => i.id === payer && !i.settledAt)
+      if (iou) upsert('ious', { ...iou, settledAt: new Date().toISOString(), settledTxId: id })
+    }
     if (edit && hasShared) {
       if (kind === 'expense') {
         const label = description.trim() || cat?.name || 'Dépense partagée'
@@ -258,7 +264,7 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
       )}
 
       {kind === 'expense' && (edit && hasShared ? <SharedManage tx={edit} amount={amount} people={people} setPeople={setPeople} /> : <SharedEditor amount={amount} on={shared} setOn={setShared} participants={participants} setParticipants={setParticipants} names={names} setNames={setNames} />)}
-      {kind === 'income' && <ReimbursePicker on={isRefund} setOn={setIsRefund} value={refundOf} setValue={setRefundOf} />}
+      {kind === 'income' && <ReimbursePicker on={isRefund} setOn={setIsRefund} value={refundOf} setValue={setRefundOf} payer={edit ? undefined : payer} setPayer={edit ? undefined : setPayer} onPayer={(name, amt) => { setAmountStr(String(amt).replace('.', ',')); setDescription(`Remboursement de ${name}`); setErr('') }} />}
 
       <div className="flex gap-2">
         {[{ l: "Aujourd'hui", v: today() }, { l: 'Hier', v: addDays(today(), -1) }].map((d) => <Pill key={d.l} active={date === d.v} onClick={() => setDate(d.v)}>{d.l}</Pill>)}

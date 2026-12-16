@@ -387,3 +387,33 @@ describe('annuler un remboursement reçu', () => {
     expect(d.transactions.filter((t) => t.reimbursesTxId === id && !t.deleted).length).toBe(0)
   })
 })
+
+describe('supprimer un remboursement annule le « Reçu »', () => {
+  const setup = () => {
+    useStore.setState({ data: buildInitialData() as any })
+    const st = useStore.getState()
+    const acc = st.data!.accounts.find((a) => !a.deleted)!
+    const id = st.addTx({ kind: 'expense', amount: 76, date: '2026-12-15', accountId: acc.id, categoryId: st.data!.categories.find((c) => c.kind === 'expense')!.id, description: 'Padel', paymentMethod: 'carte' } as any)
+    create2(useStore.getState().data!.transactions.find((t) => t.id === id)!, 4, ['Dorian', 'Flav', 'Nathan'], 'Padel')
+    return { id, acc }
+  }
+  it('lien direct : suppression puis annulation', () => {
+    const { id } = setup()
+    const nathan = ious2(useStore.getState().data!, id).find((i) => i.person === 'Nathan')!
+    settle2(useStore.getState().data!, nathan)
+    const back = useStore.getState().data!.transactions.find((t) => t.reimbursesTxId === id && !t.deleted)!
+    useStore.getState().remove('transactions', back.id)
+    expect(useStore.getState().data!.ious.find((i) => i.id === nathan.id)!.settledAt).toBeUndefined()
+    useStore.getState().restore('transactions', back.id)
+    expect(useStore.getState().data!.ious.find((i) => i.id === nathan.id)!.settledAt).toBeTruthy()
+  })
+  it('ancienne saisie à la main nommée « Dorian »', () => {
+    const { id, acc } = setup()
+    const st = useStore.getState()
+    const dorian = ious2(st.data!, id).find((i) => i.person === 'Dorian')!
+    st.upsert('ious', { ...dorian, settledAt: new Date().toISOString() })
+    const r = st.addTx({ kind: 'income', amount: 19, date: '2026-12-15', accountId: acc.id, description: 'Dorian', reimbursesTxId: id, paymentMethod: 'virement' } as any)
+    useStore.getState().remove('transactions', r)
+    expect(useStore.getState().data!.ious.find((i) => i.id === dorian.id)!.settledAt).toBeUndefined()
+  })
+})
