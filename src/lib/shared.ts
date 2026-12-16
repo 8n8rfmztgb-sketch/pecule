@@ -42,3 +42,39 @@ export function settleIou(data: AppData, iou: Iou, record = true) {
 }
 
 export { round2 }
+
+/** Une personne d'une dépense partagée, telle que modifiée dans le formulaire */
+export interface SharedPerson { key: string; iouId?: string; name: string; settled: boolean; paid: number }
+
+/** Montants d'une dépense partagée modifiée : ceux qui ont déjà payé gardent leur montant, les autres prennent la nouvelle part */
+export function sharedPlan(amount: number, people: SharedPerson[]) {
+  const n = people.length + 1
+  const each = n >= 2 && amount > 0 ? splitAmounts(amount, n).each : 0
+  const amounts = people.map((p) => (p.settled ? p.paid : each))
+  const others = round2(amounts.reduce((a, b) => a + b, 0))
+  return { n, each, amounts, myShare: round2(amount - others), pending: round2(people.reduce((a, p, i) => a + (p.settled ? 0 : amounts[i]), 0)) }
+}
+
+/** Enregistre les changements d'une dépense partagée (noms, personnes ajoutées ou retirées, nouveau montant) */
+export function saveSharedChanges(txId: string, amount: number, people: SharedPerson[], label: string, date: string) {
+  const { upsert, remove, data } = useStore.getState()
+  const existing = iousForTx(data!, txId)
+  const plan = sharedPlan(amount, people)
+  const kept = new Set(people.map((p) => p.iouId).filter(Boolean))
+  for (const i of existing) if (!kept.has(i.id) && !i.settledAt) remove('ious', i.id)
+  people.forEach((p, idx) => {
+    const name = p.name.trim() || `Personne ${idx + 1}`
+    const iou = p.iouId ? existing.find((i) => i.id === p.iouId) : undefined
+    if (iou) {
+      if (iou.person !== name && iou.settledAt) {
+        // Renomme aussi le remboursement déjà encaissé
+        const back = alive(data!.transactions).find((t) => t.reimbursesTxId === txId && t.description === `Remboursement de ${iou.person}`)
+        if (back) upsert('transactions', { ...back, description: `Remboursement de ${name}` })
+      }
+      upsert('ious', { ...iou, person: name, amount: iou.settledAt ? iou.amount : plan.amounts[idx], note: label })
+    } else {
+      upsert('ious', { person: name, amount: plan.amounts[idx], direction: 'owed_to_me', date, note: label, txId } as any)
+    }
+  })
+  return plan
+}

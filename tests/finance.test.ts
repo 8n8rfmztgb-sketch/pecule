@@ -345,3 +345,22 @@ describe('dépenses partagées', () => {
     expect(monthOverview(d, '2026-12-15').incomeReceived).toBe(0)
   })
 })
+
+import { sharedPlan } from '../src/lib/shared'
+describe('dépense partagée modifiée', () => {
+  it('nouveau montant : ceux qui ont payé gardent leur montant', () => {
+    const p = sharedPlan(50, [
+      { key: 'a', name: 'Lucas', settled: true, paid: 10 },
+      { key: 'b', name: 'Inès', settled: false, paid: 0 },
+      { key: 'c', name: 'Max', settled: false, paid: 0 },
+    ])
+    expect(p.n).toBe(4)
+    expect(p.amounts).toEqual([10, 12.5, 12.5])
+    expect(p.myShare).toBe(15)
+    expect(p.pending).toBe(25)
+  })
+  it('ajout et retrait de personnes', () => {
+    expect(sharedPlan(40, [{ key: 'a', name: 'A', settled: false, paid: 0 }]).myShare).toBe(20)
+    expect(sharedPlan(40, []).myShare).toBe(40)
+  })
+})

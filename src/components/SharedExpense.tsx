@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useData, useStore } from '../lib/store'
 import type { Transaction } from '../lib/types'
 import { alive, reimbursedFor } from '../lib/finance'
-import { iousForTx, settleIou, splitAmounts } from '../lib/shared'
+import { iousForTx, settleIou, sharedPlan, splitAmounts, type SharedPerson } from '../lib/shared'
 import { addDays, fmt, fmtDate, round2, today } from '../lib/utils'
 import { Icon } from './icons'
 import { Money, Toggle, cx, haptic } from './ui'
@@ -75,6 +75,70 @@ export function SharedStatus({ tx }: { tx: Transaction }) {
         ))}
       </div>
       {pending.length > 0 && <p className="mt-2 text-[11.5px] text-faint">Encore {fmt(pending.reduce((a, i) => a + i.amount, 0))} attendus.</p>}
+    </div>
+  )
+}
+
+/** Modifier une dépense partagée déjà enregistrée : noms, personnes, montant, remboursements reçus */
+export function SharedManage({ tx, amount, people, setPeople }: { tx: Transaction; amount: number; people: SharedPerson[]; setPeople: (p: SharedPerson[]) => void }) {
+  const data = useData()
+  const toast = useStore((s) => s.toast)
+  const ok = Number.isFinite(amount) && amount > 0
+  const plan = sharedPlan(ok ? amount : tx.amount, people)
+  const back = reimbursedFor(data, tx.id)
+  const set = (i: number, patch: Partial<SharedPerson>) => setPeople(people.map((p, j) => (j === i ? { ...p, ...patch } : p)))
+  const add = () => { if (people.length < 19) { setPeople([...people, { key: crypto.randomUUID(), name: '', settled: false, paid: 0 }]); haptic(6) } }
+  const del = (i: number) => { setPeople(people.filter((_, j) => j !== i)); haptic(6) }
+  const settle = (i: number) => {
+    const p = people[i]
+    const iou = p.iouId ? iousForTx(data, tx.id).find((x) => x.id === p.iouId) : undefined
+    if (!iou) return
+    const amt = plan.amounts[i]
+    settleIou(data, { ...iou, person: p.name.trim() || iou.person, amount: amt })
+    set(i, { settled: true, paid: amt })
+    haptic(12)
+    toast(`${fmt(amt)} de ${p.name.trim() || iou.person} : ta dépense diminue`)
+  }
+  return (
+    <div className="rounded-2xl bg-surface-2 p-3.5 ring-1 ring-line">
+      <div className="flex items-center justify-between">
+        <p className="text-[14px] font-semibold">Dépense partagée</p>
+        <span className="text-[12px] text-muted">{plan.n} personnes, toi compris</span>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-xl bg-[var(--surface-solid)] py-1.5"><p className="text-[10.5px] text-muted">Payé</p><Money value={ok ? amount : tx.amount} className="text-[14px] font-bold" /></div>
+        <div className="rounded-xl bg-[var(--surface-solid)] py-1.5"><p className="text-[10.5px] text-muted">Remboursé</p><Money value={back} className="text-[14px] font-bold text-good" /></div>
+        <div className="rounded-xl bg-[var(--surface-solid)] py-1.5"><p className="text-[10.5px] text-muted">Ta part</p><Money value={plan.myShare} className="text-[14px] font-bold" /></div>
+      </div>
+      <div className="mt-2.5 space-y-2">
+        {people.map((p, i) => (
+          <div key={p.key} className="flex items-center gap-2">
+            <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-bold', p.settled ? 'bg-good/15 text-good' : 'bg-bad/12 text-bad')}>
+              {p.settled ? <Icon name="Check" size={14} /> : (p.name.trim().slice(0, 1).toUpperCase() || i + 1)}
+            </span>
+            <input className="field min-w-0 flex-1 !py-1.5 text-[14px]" value={p.name} maxLength={30} placeholder={`Prénom ${i + 1}`} aria-label={`Prénom de la personne ${i + 1}`} onChange={(e) => set(i, { name: e.target.value })} />
+            <Money value={plan.amounts[i]} className={cx('w-16 shrink-0 text-right text-[13.5px] font-semibold', !p.settled && 'text-bad')} />
+            {p.settled ? (
+              <span className="grid w-[74px] shrink-0 place-items-center text-[12px] font-medium text-good">Reçu</span>
+            ) : (
+              <div className="flex w-[74px] shrink-0 items-center justify-end gap-1">
+                {p.iouId && <button type="button" onClick={() => settle(i)} className="press rounded-full bg-good px-2 py-1 text-[12px] font-semibold text-white">Reçu</button>}
+                <button type="button" aria-label={`Retirer ${p.name || 'cette personne'}`} onClick={() => del(i)} className="press grid h-7 w-7 place-items-center rounded-full text-muted ring-1 ring-line"><Icon name="X" size={13} /></button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {people.length < 19 && (
+        <button type="button" onClick={add} className="press mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-[13.5px] font-semibold text-accent border border-dashed border-line">
+          <Icon name="Plus" size={15} /> Ajouter une personne
+        </button>
+      )}
+      <p className="mt-2 text-[11.5px] leading-snug text-faint">
+        {people.length === 0 ? 'Plus personne : la dépense redeviendra entièrement à ta charge.'
+          : plan.pending > 0 ? `Encore ${fmt(plan.pending)} attendus. Ceux qui ont déjà payé gardent leur montant ; les autres prennent la nouvelle part.`
+          : 'Tout le monde a remboursé.'}
+      </p>
     </div>
   )
 }

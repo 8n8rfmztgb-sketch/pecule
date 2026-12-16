@@ -348,3 +348,23 @@ export function Pill({ active, children, onClick }: { active?: boolean; children
     </button>
   )
 }
+
+/** Champ montant pouvant être négatif : le clavier de l'iPhone n'a pas de touche « − », d'où le bouton ± */
+export function SignedAmountInput({ value, onChange, placeholder = '0,00' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const negative = value.trim().startsWith('-')
+  const digits = value.replace(/-/g, '')
+  const toggle = () => onChange(negative ? digits : `-${digits}`)
+  return (
+    <div className="flex items-stretch gap-2">
+      <button type="button" onClick={toggle} aria-label={negative ? 'Rendre positif' : 'Rendre négatif'} aria-pressed={negative}
+        className={`num shrink-0 rounded-2xl px-4 text-[18px] font-semibold ring-1 transition-colors ${negative ? 'bg-bad/15 text-bad ring-bad/40' : 'bg-surface-2 text-muted ring-line'}`}>
+        {negative ? '−' : '+'}
+      </button>
+      <div className="relative flex-1">
+        <input className={`field num pr-9 ${negative ? 'text-bad' : ''}`} inputMode="decimal" placeholder={placeholder} value={value}
+          onChange={(e) => { const clean = e.target.value.replace(/[^0-9.,-]/g, ''); const neg = clean.includes('-') ? !negative || clean.startsWith('-') : negative; onChange((neg ? '-' : '') + clean.replace(/-/g, '')) }} />
+        <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted">€</span>
+      </div>
+    </div>
+  )
+}

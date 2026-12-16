@@ -10,8 +10,8 @@ import { Icon } from './icons'
 import { AdvisorBubble } from './AssistantOrb'
 import { transferAdvice } from '../lib/advisor'
 import { isCompulsiveCandidate, timeCost } from '../lib/extras'
-import { createSharedIous, iousForTx } from '../lib/shared'
-import { ReimbursePicker, SharedEditor, SharedStatus } from './SharedExpense'
+import { createSharedIous, iousForTx, saveSharedChanges, type SharedPerson } from '../lib/shared'
+import { ReimbursePicker, SharedEditor, SharedManage } from './SharedExpense'
 import { Button, CatIcon, Field, Pill, Segmented, Sheet, Toggle, cx, haptic, spring, useConfirm } from './ui'
 
 import { splitAmounts } from '../lib/shared'
@@ -50,6 +50,7 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
   const [shared, setShared] = useState(Boolean(src.shared))
   const [participants, setParticipants] = useState(src.shared?.participants ?? 2)
   const [names, setNames] = useState<string[]>([])
+  const [people, setPeople] = useState<SharedPerson[]>(() => (edit ? iousForTx(data, edit.id) : []).map((i) => ({ key: i.id, iouId: i.id, name: i.person, settled: Boolean(i.settledAt), paid: i.amount })))
   const [isRefund, setIsRefund] = useState(Boolean(src.reimbursesTxId))
   const [refundOf, setRefundOf] = useState<string | undefined>(src.reimbursesTxId)
   const [goalId, setGoalId] = useState<string | undefined>(src.goalId)
@@ -96,7 +97,7 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
       categoryId: kind === 'transfer' ? undefined : refundTx ? refundTx.categoryId : categoryId,
       subcategory: kind === 'transfer' ? undefined : refundTx ? refundTx.subcategory : subcategory,
       reimbursesTxId: refundTx?.id,
-      shared: kind === 'expense' && (shared || hasShared) ? { participants, myShare: splitAmountsSafe(amount, participants) } : undefined,
+      shared: kind === 'expense' && shared && !hasShared ? { participants, myShare: splitAmountsSafe(amount, participants) } : kind === 'expense' && hasShared ? edit?.shared : undefined,
       toAccountId: kind === 'transfer' ? toAccountId : undefined,
       goalId: kind === 'transfer' ? goalId : undefined,
       paymentMethod: kind === 'transfer' ? 'virement' : (payment as any),
@@ -107,6 +108,17 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
     const goalBefore = goalId ? data.goals.find((g) => g.id === goalId) : undefined
     const before = goalBefore ? goalSaved(data, goalBefore) : 0
     const id = upsert('transactions', tx as any)
+    if (edit && hasShared) {
+      if (kind === 'expense') {
+        const label = description.trim() || cat?.name || 'Dépense partagée'
+        const plan = saveSharedChanges(id, amount, people, label, date)
+        const cur = useStore.getState().data!.transactions.find((t) => t.id === id)!
+        upsert('transactions', { ...cur, shared: people.length ? { participants: plan.n, myShare: plan.myShare } : undefined })
+      } else {
+        // L'opération n'est plus une dépense : les remboursements encore attendus n'ont plus lieu d'être
+        for (const i of iousForTx(useStore.getState().data!, id)) if (!i.settledAt) remove('ious', i.id)
+      }
+    }
     if (kind === 'expense' && shared && !hasShared) {
       const saved = useStore.getState().data!.transactions.find((t) => t.id === id)!
       createSharedIous(saved, participants, names, description.trim() || cat?.name || 'Dépense partagée')
@@ -245,7 +257,7 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
         </div>
       )}
 
-      {kind === 'expense' && (edit && hasShared ? <SharedStatus tx={edit} /> : <SharedEditor amount={amount} on={shared} setOn={setShared} participants={participants} setParticipants={setParticipants} names={names} setNames={setNames} />)}
+      {kind === 'expense' && (edit && hasShared ? <SharedManage tx={edit} amount={amount} people={people} setPeople={setPeople} /> : <SharedEditor amount={amount} on={shared} setOn={setShared} participants={participants} setParticipants={setParticipants} names={names} setNames={setNames} />)}
       {kind === 'income' && <ReimbursePicker on={isRefund} setOn={setIsRefund} value={refundOf} setValue={setRefundOf} />}
 
       <div className="flex gap-2">
@@ -330,11 +342,20 @@ export function useTxLabel() {
   return useMemo(() => {
     const cats = new Map(data.categories.map((c) => [c.id, c]))
     const accs = new Map(data.accounts.map((a) => [a.id, a]))
-    return (t: Transaction) => {
+    // Dépenses partagées : ce qu'on te doit encore, par dépense
+    const owed = new Map<string, { amount: number; people: number }>()
+    for (const i of data.ious) {
+      if (i.deleted || i.settledAt || !i.txId || i.direction !== 'owed_to_me') continue
+      const o = owed.get(i.txId) ?? { amount: 0, people: 0 }
+      owed.set(i.txId, { amount: o.amount + i.amount, people: o.people + 1 })
+    }
+    return (t: Transaction): { title: string; sub: string; owed?: { amount: number; people: number } } => {
       if (t.kind === 'transfer') return { title: t.description || `${accs.get(t.accountId)?.name ?? '?'} → ${accs.get(t.toAccountId ?? '')?.name ?? '?'}`, sub: t.goalId ? 'Épargne · ' + (data.goals.find((g) => g.id === t.goalId)?.name ?? '') : 'Transfert entre comptes' }
       const c = cats.get(t.categoryId ?? '')
       if (t.reimbursesTxId) return { title: t.description || 'Remboursement', sub: ['Remboursement', c?.name].filter(Boolean).join(' · ') }
-      return { title: t.description || t.subcategory || c?.name || 'Opération', sub: [c?.name, t.subcategory && t.description ? t.subcategory : null, t.recurringId ? 'Récurrent' : null, t.shared ? `Partagée · ta part ${fmt(t.shared.myShare)}` : null].filter(Boolean).join(' · ') }
+      const due = t.kind === 'expense' ? owed.get(t.id) : undefined
+      const sharedSub = due ? `${due.people} te doi${due.people > 1 ? 'vent' : 't'} ${fmt(due.amount)}` : t.shared ? 'Partagée · tout est remboursé' : null
+      return { title: t.description || t.subcategory || c?.name || 'Opération', sub: [c?.name, t.subcategory && t.description ? t.subcategory : null, t.recurringId ? 'Récurrent' : null, sharedSub].filter(Boolean).join(' · '), owed: due }
     }
-  }, [data.categories, data.accounts, data.goals])
+  }, [data.categories, data.accounts, data.goals, data.ious])
 }

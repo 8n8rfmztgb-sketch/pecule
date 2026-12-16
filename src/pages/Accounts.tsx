@@ -7,7 +7,7 @@ import { ACCOUNT_TYPES } from '../lib/defaults'
 import { addDays, fmt, parseAmount, round2, today } from '../lib/utils'
 import { BANK_PROVIDERS } from '../lib/bank'
 import { Icon } from '../components/icons'
-import { Amount, Badge, Button, Card, CatIcon, Field, IconButton, Money, Page, SectionTitle, Sheet, Toggle, cx, useConfirm } from '../components/ui'
+import { Amount, Badge, Button, Card, CatIcon, Field, IconButton, Money, Page, SectionTitle, Sheet, SignedAmountInput, Toggle, cx, useConfirm } from '../components/ui'
 import { Area, AreaChart, ResponsiveContainer } from '../components/charts'
 
 const COLORS = ['#6366f1', '#34d399', '#38bdf8', '#fbbf24', '#f472b6', '#f97362', '#a78bfa', '#94a3b8']
@@ -143,7 +143,7 @@ function AccountSheet({ value, onClose }: { value: Partial<Account> | null; onCl
           </select>
         </Field>
         <Field label={f.type === 'credit' ? 'Capital restant dû aujourd’hui' : 'Solde actuel'} hint={f.id ? 'Modifier ce montant ajuste le solde sans créer de dépense.' : undefined}>
-          <div className="relative"><input className="field num pr-9" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value.replace(/[^0-9.,-]/g, ''))} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted">€</span></div>
+          <SignedAmountInput value={balance} onChange={setBalance} />
         </Field>
         {(f.type === 'livret' || f.type === 'livret_a' || f.type === 'lep') && (
           <Field label="Plafond de dépôt (€)" hint="Indiqué par ta banque ou sur service-public.fr. Sert à t’alerter quand le livret est plein."><input className="field" inputMode="decimal" value={f.ceiling !== undefined ? String(f.ceiling).replace('.', ',') : ''} onChange={(e) => { const v = parseAmount(e.target.value); setF({ ...f, ceiling: Number.isFinite(v) ? v : undefined }) }} /></Field>

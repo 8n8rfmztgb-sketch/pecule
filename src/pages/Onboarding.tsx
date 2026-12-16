@@ -6,7 +6,7 @@ import { migrate, validateBackup } from '../lib/merge'
 import { pullRemote } from '../lib/sync'
 import { fmt, parseAmount, round2 } from '../lib/utils'
 import { Icon } from '../components/icons'
-import { Button, Field, Range, Segmented, cx } from '../components/ui'
+import { Button, Field, Range, Segmented, SignedAmountInput, cx } from '../components/ui'
 import { AuthForm } from './CloudAccount'
 
 const STEPS = ['Bienvenue', 'Profil', 'Revenus', 'Comptes', 'Prêt']
@@ -198,6 +198,7 @@ function StepShell({ title, text, children, onNext, nextLabel = 'Continuer', val
 }
 
 function Money({ value, onChange, allowNegative }: { value: string; onChange: (v: string) => void; allowNegative?: boolean }) {
+  if (allowNegative) return <SignedAmountInput value={value} onChange={onChange} />
   return (
     <div className="relative">
       <input className="field num pr-9" inputMode="decimal" placeholder="0,00" value={value} onChange={(e) => onChange(e.target.value.replace(allowNegative ? /[^0-9.,-]/g : /[^0-9.,]/g, ''))} />

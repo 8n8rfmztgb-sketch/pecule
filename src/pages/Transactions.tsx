@@ -152,7 +152,7 @@ export default function Transactions() {
   )
 }
 
-function SwipeRow({ tx, label, onClick, onDelete, first }: { tx: Transaction; label: { title: string; sub: string }; onClick: () => void; onDelete: () => void; first: boolean }) {
+function SwipeRow({ tx, label, onClick, onDelete, first }: { tx: Transaction; label: { title: string; sub: string; owed?: { amount: number; people: number } }; onClick: () => void; onDelete: () => void; first: boolean }) {
   const data = useData()
   const tc = data.settings.timeCost && isCompulsiveCandidate(data, tx) ? timeCost(data, tx.amount) : null
   const cost = tc ? (tc.days >= 1 ? `${Math.round(tc.days)} j` : `${Math.round(tc.hours)} h`) : ''
@@ -171,7 +171,7 @@ function SwipeRow({ tx, label, onClick, onDelete, first }: { tx: Transaction; la
       >
         <TxIcon t={tx} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14.5px] font-medium">{label.title}</p>
+          <p className={cx('truncate text-[14.5px] font-medium', label.owed && 'text-bad')}>{label.title}</p>
           <p className="truncate text-[12.5px] text-muted">{label.sub}{tx.receiptId ? ' · 📎' : ''}{cost ? <span className="text-warn"> · ⏳ {cost}</span> : null}</p>
         </div>
         <Money value={tx.kind === 'expense' ? -tx.amount : tx.amount} sign={tx.kind !== 'transfer'} className={cx('text-[14.5px] font-semibold', tx.kind === 'income' && 'text-good', tx.kind === 'transfer' && 'text-muted')} />

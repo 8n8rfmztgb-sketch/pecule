@@ -217,7 +217,7 @@ export default function Dashboard() {
             <div key={x.id} onClick={() => openEdit(x)} className={cx('press flex cursor-pointer items-center gap-3 py-2.5', i > 0 && 'border-t border-line')}>
               <TxIcon t={x} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14.5px] font-medium">{l.title}</p>
+                <p className={cx('truncate text-[14.5px] font-medium', l.owed && 'text-bad')}>{l.title}</p>
                 <p className="truncate text-[12.5px] text-muted">{relDay(x.date, t)} · {l.sub}</p>
               </div>
               <Money value={x.kind === 'expense' ? -x.amount : x.amount} sign={x.kind !== 'transfer'} className={cx('text-[14.5px] font-semibold', x.kind === 'income' && 'text-good', x.kind === 'transfer' && 'text-muted')} />
