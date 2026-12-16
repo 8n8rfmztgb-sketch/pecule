@@ -6,7 +6,7 @@ import { alive, balancesSummary, goalSaved, goalStats, isSavings, monthOverview 
 import { GOAL_PRESETS } from '../lib/defaults'
 import { addMonths, fmt, fmtDate, monthName, parseAmount, pct, round2, today } from '../lib/utils'
 import { Icon, PICKABLE_ICONS } from '../components/icons'
-import { Amount, Badge, Button, Card, Empty, Field, IconButton, Money, Page, Progress, Range, Ring, SectionTitle, Segmented, Sheet, cx, useConfirm } from '../components/ui'
+import { Amount, Badge, Button, Card, Empty, Field, IconButton, Money, Page, Progress, Range, Ring, SectionTitle, Segmented, Sheet, Toggle, cx, useConfirm } from '../components/ui'
 import { SavingsProductsSheet, SavingsProductsStrip } from '../components/SavingsProducts'
 import { Area, AreaChart, ChartTooltip, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, axisProps, compactEur } from '../components/charts'
 
@@ -119,6 +119,16 @@ function GoalDetail({ id, onClose, onEdit }: { id: string | null; onClose: () =>
 
   const move = () => {
     const amt = parseAmount(amount)
+    // Coffre virtuel : on réserve ou libère, sans virement (aucune double comptabilité)
+    if (g.vault) {
+      if (!Number.isFinite(amt) || amt <= 0) return
+      if (mode === 'out' && amt > st.saved) { toast('Montant supérieur à ce qui est réservé', 'error'); return }
+      const next = round2(st.saved + (mode === 'in' ? amt : -amt))
+      upsert('goals', { ...g, initialAmount: next, ...(mode === 'in' && st.saved < g.target && next >= g.target ? { achievedAt: new Date().toISOString() } : {}) })
+      setAmount('')
+      toast(mode === 'in' ? `${fmt(amt)} réservés dans « ${g.name} »` : `${fmt(amt)} libérés`)
+      return
+    }
     if (!Number.isFinite(amt) || amt <= 0 || !from || !g.accountId) return
     if (mode === 'out' && amt > st.saved) { toast('Montant supérieur à l’épargne de l’objectif', 'error'); return }
     const before = st.saved
@@ -152,18 +162,19 @@ function GoalDetail({ id, onClose, onEdit }: { id: string | null; onClose: () =>
         )}
 
         <Card className="!p-3.5">
-          <Segmented value={mode} onChange={setMode} options={[{ value: 'in', label: 'Ajouter' }, { value: 'out', label: 'Retirer' }]} />
+          <Segmented value={mode} onChange={setMode} options={g.vault ? [{ value: 'in', label: 'Réserver' }, { value: 'out', label: 'Libérer' }] : [{ value: 'in', label: 'Ajouter' }, { value: 'out', label: 'Retirer' }]} />
+          {g.vault && <p className="mt-2 text-[12.5px] leading-snug text-muted">Coffre virtuel sur {alive(data.accounts).find((a) => a.id === g.accountId)?.name ?? 'ton compte'} : l’argent ne bouge pas, il est juste retiré de ton disponible.</p>}
           <div className="mt-3 flex gap-2">
             <div className="relative flex-1"><input className="field num pr-9" inputMode="decimal" placeholder="Montant" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted">€</span></div>
-            <select className="field !w-[42%]" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Compte">
+            {!g.vault && <select className="field !w-[42%]" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Compte">
               {accounts.filter((a) => a.id !== g.accountId).map((a) => <option key={a.id} value={a.id}>{mode === 'in' ? 'Depuis ' : 'Vers '}{a.name}</option>)}
-            </select>
+            </select>}
           </div>
           <div className="mt-2 flex gap-2">
             {[20, 50, 100, g.monthlyPlan].filter((v, i, a) => v > 0 && a.indexOf(v) === i).map((v) => <button key={v} onClick={() => setAmount(String(v))} className="press rounded-full bg-surface-2 px-3 py-1 text-[12.5px] font-semibold">{fmt(v, { decimals: false })}</button>)}
           </div>
-          <Button className="mt-3 w-full" icon={mode === 'in' ? 'PiggyBank' : 'ArrowUpRight'} onClick={move} disabled={!g.accountId}>{mode === 'in' ? 'Mettre de côté' : 'Retirer'}</Button>
-          {!g.accountId && <p className="mt-2 text-[12px] text-bad">Associe un compte d’épargne à cet objectif (Modifier).</p>}
+          <Button className="mt-3 w-full" icon={mode === 'in' ? 'PiggyBank' : 'ArrowUpRight'} onClick={move} disabled={!g.vault && !g.accountId}>{g.vault ? (mode === 'in' ? 'Réserver' : 'Libérer') : mode === 'in' ? 'Mettre de côté' : 'Retirer'}</Button>
+          {!g.vault && !g.accountId && <p className="mt-2 text-[12px] text-bad">Associe un compte d’épargne à cet objectif (Modifier).</p>}
         </Card>
 
         <div>
@@ -216,6 +227,7 @@ function GoalForm({ value, onClose }: { value: Partial<Goal> | null; onClose: ()
   const data = useData()
   const { upsert, toast } = useStore.getState()
   const savingsAcc = alive(data.accounts).filter(isSavings)
+  const allAcc = alive(data.accounts).filter((a) => !a.archived && a.type !== 'credit')
   const [f, setF] = useState<Partial<Goal>>({})
   const [target, setTarget] = useState('')
   const [initial, setInitial] = useState('')
@@ -255,15 +267,16 @@ function GoalForm({ value, onClose }: { value: Partial<Goal> | null; onClose: ()
         <Field label="Nom"><input className="field" value={f.name ?? ''} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ex. Four professionnel" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Montant visé"><input className="field num" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value.replace(/[^0-9.,]/g, ''))} placeholder="2 000" /></Field>
-          <Field label="Déjà épargné"><input className="field num" inputMode="decimal" value={initial} onChange={(e) => setInitial(e.target.value.replace(/[^0-9.,]/g, ''))} placeholder="0" /></Field>
+          <Field label={f.vault ? 'Déjà réservé' : 'Déjà épargné'}><input className="field num" inputMode="decimal" value={initial} onChange={(e) => setInitial(e.target.value.replace(/[^0-9.,]/g, ''))} placeholder="0" /></Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Versement mensuel"><input className="field num" inputMode="decimal" value={plan} onChange={(e) => setPlan(e.target.value.replace(/[^0-9.,]/g, ''))} placeholder="100" /></Field>
           <Field label="Date souhaitée"><input type="date" className="field" value={f.targetDate ?? ''} onChange={(e) => setF({ ...f, targetDate: e.target.value || undefined })} /></Field>
         </div>
-        <Field label="Compte d’épargne associé" hint={savingsAcc.length ? undefined : 'Crée un livret dans Comptes pour y verser ton épargne.'}>
+        <Toggle checked={Boolean(f.vault)} onChange={(v) => setF({ ...f, vault: v, accountId: v ? (allAcc.find((a) => a.type === 'courant')?.id ?? allAcc[0]?.id) : savingsAcc[0]?.id })} label="Coffre virtuel" desc="L’argent reste sur ton compte, mais il est mis de côté dans Pécule : il n’est plus compté comme disponible. Aucun virement." />
+        <Field label={f.vault ? 'Compte où l’argent est réservé' : 'Compte d’épargne associé'} hint={f.vault || savingsAcc.length ? undefined : 'Crée un livret dans Comptes pour y verser ton épargne.'}>
           <select className="field" value={f.accountId ?? ''} onChange={(e) => setF({ ...f, accountId: e.target.value })}>
-            {savingsAcc.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {(f.vault ? allAcc : savingsAcc).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </Field>
         <Field label="Icône et couleur">

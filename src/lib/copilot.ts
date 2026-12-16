@@ -4,7 +4,7 @@
 import type { AppData, DateStr, Recurring, Transaction } from './types'
 import {
   activeRecurrings, alive, balancesSummary, budgetsTotal, isReimbursement, monthOverview, nextOccurrence, pendingOccurrences, spendValue,
-  txEffect, isLiquid, netExpense,
+  txEffect, isLiquid, netExpense, reservedInVaults,
 } from './finance'
 import { timeCost } from './extras'
 import { addDays, diffDays, eachDay, fmt, fmtDate, monthEnd, round2, sum, today } from './utils'
@@ -65,7 +65,9 @@ export function projection(data: AppData, ref: DateStr = today(), days = 60) {
   const ov = monthOverview(data, ref)
   const end = addDays(ref, days)
   const liquidIds = new Set(alive(data.accounts).filter((a) => isLiquid(a) && !a.archived).map((a) => a.id))
-  const startBalance = balancesSummary(data, ref).liquid
+  // L'argent réservé dans des coffres ne doit pas être dépensé : il est retiré du solde de départ
+  const reserved = reservedInVaults(data)
+  const startBalance = balancesSummary(data, ref).liquid - reserved
   const monthRate = ov.variableRemaining / Math.max(1, ov.daysLeft)
   const laterRate = variableDailyRate(data, ref)
   const firstMonthEnd = monthEnd(ref)
@@ -99,7 +101,7 @@ export function projection(data: AppData, ref: DateStr = today(), days = 60) {
   const threshold = data.settings.notif.lowBalanceThreshold || 100
   const firstNegative = series.find((p) => p.value < 0)
   const firstLow = series.find((p) => p.value < threshold)
-  return { series, min, firstNegative, firstLow, threshold, startBalance: round2(startBalance), monthRate: round2(monthRate), laterRate }
+  return { series, min, firstNegative, firstLow, threshold, startBalance: round2(startBalance), reserved, monthRate: round2(monthRate), laterRate }
 }
 
 // ------------------------------------------------------------

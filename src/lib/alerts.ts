@@ -81,6 +81,14 @@ export function computeAlerts(data: AppData, ctx: AlertContext): Alert[] {
     push({ key: `rc:${ref}`, type: 'reconcile', title: 'Pointage de la semaine', body: 'Une minute pour comparer tes soldes avec ta banque : c’est la garantie que tes prévisions sont justes.', url: '/' })
   }
 
+  // Échéance d'un placement (PEL, compte à terme…) : un mois avant, puis le jour même
+  for (const a of alive(data.accounts)) {
+    if (!a.maturityDate || a.archived) continue
+    const days = diffDays(ref, a.maturityDate)
+    if (days === 30 || (days < 30 && days > 0 && !data.notifications.some((n) => n.key === `mat:${a.id}:${a.maturityDate}:avant`))) push({ key: `mat:${a.id}:${a.maturityDate}:avant`, type: 'key_date', title: `${a.name} arrive à échéance`, body: `Échéance le ${fmtDayEnd(a.maturityDate)} Pense à décider quoi faire de cet argent (le garder, le replacer…).`, url: '/comptes' })
+    if (days === 0) push({ key: `mat:${a.id}:${a.maturityDate}:jour`, type: 'key_date', title: `Échéance aujourd’hui : ${a.name}`, body: 'Ton placement arrive à échéance aujourd’hui. Vérifie auprès de ta banque ce qu’il devient.', url: '/comptes' })
+  }
+
   // Liste d'envies : délai de réflexion terminé
   for (const w of wishStats(data).ready) {
     push({ key: `wish:${w.id}`, type: 'wish_ready', title: `Toujours envie de « ${w.name} » ?`, body: `Le délai de réflexion est passé. ${fmt(w.price)} : on décide ensemble ?`, url: '/envies' })

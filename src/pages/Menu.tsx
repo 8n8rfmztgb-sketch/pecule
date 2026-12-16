@@ -22,6 +22,7 @@ export default function Menu() {
     ['HandCoins', 'Remboursements', 'Qui te doit quoi, argent à récupérer', '/remboursements'],
     ['Star', 'Liste d’envies', 'Réfléchir avant d’acheter', '/envies'],
     ['FileText', 'Bilans', 'Semaine et mois', '/bilans'],
+    ['Rocket', 'Mon avenir', 'Décisions, stress test, patrimoine, gains', '/avenir'],
     ['Gauge', 'Budgets', `${ov.statuses.length} budget(s) actifs`, '/budgets', over ? <Badge tone="warn">{over}</Badge> : null],
     ['ChartPie', 'Statistiques', 'Graphiques et analyses', '/stats'],
     ['HandCoins', 'Revenus', 'Allocations, salaire, revenus pro', '/revenus'],

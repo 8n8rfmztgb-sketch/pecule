@@ -101,6 +101,8 @@ export function AssistantShortcuts() {
   const items: Array<[string, string, string, string]> = [
     ['Star', 'Liste d’envies', 'Réfléchir avant d’acheter', '/envies'],
     ['FileText', 'Bilans', 'Semaine et mois, chiffres à l’appui', '/bilans'],
+    ['Rocket', 'Mon avenir', 'Décider, simuler, tes gains', '/avenir'],
+    ['Scale', 'Mes droits', 'LEP, aides : à vérifier', '/avenir'],
   ]
   return (
     <div className="mt-4 grid grid-cols-2 gap-2">

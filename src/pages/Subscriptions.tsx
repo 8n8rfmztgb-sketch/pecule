@@ -102,6 +102,9 @@ export default function Subscriptions() {
 function SubDetail({ id, onClose, onEdit, subs }: { id: string | null; onClose: () => void; onEdit: (r: Recurring) => void; subs: ReturnType<typeof subscriptions> }) {
     const { upsert, toast } = useStore.getState()
     const s = subs.find((x) => x.recurring.id === id)
+    const [letter, setLetter] = useState(false)
+    const firstName = useData().settings.firstName ?? ''
+    if (letter && s) return <LetterSheet name={s.recurring.name} firstName={firstName} onClose={() => setLetter(false)} />
     return (
       <Sheet open={Boolean(s)} onClose={onClose} title={s?.recurring.name}>
         {s && (
@@ -129,6 +132,7 @@ function SubDetail({ id, onClose, onEdit, subs }: { id: string | null; onClose: 
               {s.recurring.active
                 ? <Button variant="danger" icon="X" onClick={() => { upsert('recurrings', { ...s.recurring, active: false, endDate: today() }); toast(`Résilié : ${fmt(s.annual)} économisés par an 🎉`); onClose() }}>Résilié</Button>
                 : <Button variant="secondary" icon="RotateCcw" onClick={() => upsert('recurrings', { ...s.recurring, active: true, endDate: undefined })}>Réactiver</Button>}
+              {s.recurring.active && <Button variant="secondary" icon="FileText" className="col-span-2" onClick={() => setLetter(true)}>Lettre de résiliation prête</Button>}
               <Button variant="secondary" icon="Pencil" className="col-span-2" onClick={() => onEdit(s.recurring)}>Modifier</Button>
             </div>
           </div>
@@ -136,6 +140,36 @@ function SubDetail({ id, onClose, onEdit, subs }: { id: string | null; onClose: 
       </Sheet>
     )
   }
+
+/** Lettre de résiliation à compléter, copier ou envoyer */
+function LetterSheet({ name, firstName, onClose }: { name: string; firstName: string; onClose: () => void }) {
+  const toast = useStore((st) => st.toast)
+  const text = `Objet : demande de résiliation de mon abonnement ${name}
+
+Madame, Monsieur,
+
+Je vous demande de bien vouloir résilier mon abonnement ${name}, souscrit au nom de ${firstName || '[ton nom]'} (identifiant client ou adresse e-mail : [à compléter]).
+
+Merci de m’indiquer la date effective de la résiliation et de cesser tout prélèvement à partir de cette date. Je vous remercie de m’adresser une confirmation écrite.
+
+Bien cordialement,
+${firstName || '[ton nom]'}
+Le ${new Date().toLocaleDateString('fr-FR')}`
+  const share = async () => {
+    try { if (navigator.share) { await navigator.share({ text }); return } } catch { return }
+    try { await navigator.clipboard.writeText(text); toast('Lettre copiée') } catch { /* */ }
+  }
+  return (
+    <Sheet open onClose={onClose} title="Lettre de résiliation">
+      <p className="mb-3 text-[13px] leading-relaxed text-muted">Complète les crochets, puis envoie-la par l’espace client, par e-mail ou par courrier. Beaucoup de services souscrits en ligne permettent aussi de résilier directement depuis ton compte.</p>
+      <pre className="whitespace-pre-wrap rounded-2xl bg-surface-2 p-3.5 font-sans text-[13.5px] leading-relaxed ring-1 ring-line">{text}</pre>
+      <div className="mt-3 grid grid-cols-2 gap-2 pb-2">
+        <Button variant="secondary" onClick={onClose}>Retour</Button>
+        <Button icon="Share2" onClick={share}>Envoyer / copier</Button>
+      </div>
+    </Sheet>
+  )
+}
 
 function Box({ label, value }: { label: string; value: React.ReactNode }) {
   return <div className="rounded-2xl bg-surface-2 p-2.5"><p className="text-[11px] text-muted">{label}</p><p className="num text-[15px] font-bold">{value}</p></div>

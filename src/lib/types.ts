@@ -37,6 +37,10 @@ export interface Account extends Entity {
   archived?: boolean
   /** Taux annuel (livrets, placements) ou taux du crédit, en % */
   rate?: number
+  /** Historique des taux : chaque taux s'applique à partir de sa date */
+  rateHistory?: Array<{ from: DateStr; rate: number }>
+  /** Échéance (PEL, compte à terme…) : un rappel est envoyé avant */
+  maturityDate?: DateStr
   /** Plafond de dépôt (livrets réglementés) */
   ceiling?: number
   /** Produit d'épargne du catalogue (liste à cocher) */
@@ -155,6 +159,8 @@ export interface Goal extends Entity {
   achievedAt?: string
   archived?: boolean
   kind?: 'securite' | 'voiture' | 'vacances' | 'entreprise' | 'logement' | 'projet' | 'autre'
+  /** Coffre virtuel : l'argent est réservé dans un compte, sans virement (le montant mis de côté est initialAmount) */
+  vault?: boolean
 }
 
 export type ChallengeType = 'no_spend_days' | 'category_pause' | 'save_amount' | 'log_streak' | 'spend_cap'
@@ -280,6 +286,25 @@ export interface Iou extends Entity {
   kind?: IouKind
 }
 
+/** Un changement envisagé (achat, nouveau loyer, perte de revenu…) dans le centre de décision */
+export interface ScenarioItem {
+  kind: 'once' | 'monthly'
+  label: string
+  /** Positif = rentrée d'argent, négatif = dépense */
+  amount: number
+  /** Mois de départ, compté depuis le mois en cours (0 = ce mois-ci) */
+  start: number
+  /** Durée en mois pour un changement mensuel (vide = sans fin) */
+  months?: number
+}
+
+export interface Scenario extends Entity {
+  name: string
+  items: ScenarioItem[]
+  /** Journal : décision prise, avec sa raison et l'effet attendu */
+  decision?: { decidedAt: string; reason: string; expectedMonthly: number; baselineMonthly: number }
+}
+
 export type IouKind = 'personne' | 'colis' | 'sante' | 'caution' | 'garantie' | 'commercant' | 'autre'
 
 /** Liste d'envies : un achat qu'on se laisse le temps de réfléchir */
@@ -320,6 +345,7 @@ export interface AppData {
   notifications: AppNotification[]
   ious: Iou[]
   wishes: Wish[]
+  scenarios: Scenario[]
   settings: Settings
   /** Compte auquel appartiennent ces données (empêche de les mélanger avec un autre compte) */
   ownerId?: string

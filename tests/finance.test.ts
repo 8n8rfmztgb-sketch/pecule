@@ -532,3 +532,50 @@ describe('lot 3 : copilote', () => {
     expect(ct.monthly).toBe(15)
   })
 })
+
+import { quinzaineInterest, nextQuinzaine, quinzaineStart, simulateScenarios, gainsCounter, wealthProjection } from '../src/lib/wealth'
+describe('lot 4 : épargne et décisions', () => {
+  const mk = (over: any = {}) => {
+    const d = buildStart({ firstName: '', balance: 0 } as any) as any
+    const t0 = '2025-01-01T00:00:00Z'
+    d.accounts.push({ id: 'la', createdAt: t0, updatedAt: t0, name: 'Livret A', type: 'livret_a', initialBalance: 0, balanceDate: '2024-12-31', includeInNetWorth: true, rate: 3, ...over })
+    return d
+  }
+  it('dates de quinzaine', () => {
+    expect(nextQuinzaine('2026-01-10')).toBe('2026-01-16')
+    expect(nextQuinzaine('2026-01-16')).toBe('2026-02-01')
+    expect(quinzaineStart('2026-03-20')).toBe('2026-03-16')
+  })
+  it('un versement rapporte à partir de la quinzaine suivante, un retrait cesse dès le début de la sienne', () => {
+    const d = mk()
+    const cc = d.accounts.find((a: any) => a.type === 'courant')
+    d.transactions.push({ id: 'v', createdAt: '2025-01-10T10:00:00Z', updatedAt: '2025-01-10T10:00:00Z', kind: 'transfer', amount: 1000, date: '2025-01-10', accountId: cc.id, toAccountId: 'la' })
+    const a = d.accounts.find((x: any) => x.id === 'la')
+    expect(quinzaineInterest(d, a, 2025, '2025-12-31').total).toBeCloseTo(1000 * 0.03 * 23 / 24, 2)
+    d.transactions.push({ id: 'r', createdAt: '2025-03-20T10:00:00Z', updatedAt: '2025-03-20T10:00:00Z', kind: 'transfer', amount: 500, date: '2025-03-20', accountId: 'la', toAccountId: cc.id })
+    // 1000 € sur 4 quinzaines (16 janv. → 15 mars), puis 500 € sur 19 quinzaines
+    expect(quinzaineInterest(d, a, 2025, '2025-12-31').total).toBeCloseTo((1000 * 4 + 500 * 19) * 0.03 / 24, 2)
+  })
+  it('changement de taux en cours d\'année', () => {
+    const d = mk({ initialBalance: 2400, rateHistory: [{ from: '2000-01-01', rate: 3 }, { from: '2025-08-01', rate: 2.4 }] })
+    const a = d.accounts.find((x: any) => x.id === 'la')
+    expect(quinzaineInterest(d, a, 2025, '2025-12-31').total).toBeCloseTo(2400 * (0.03 * 14 + 0.024 * 10) / 24, 2)
+  })
+  it('stress test : une réparation de 800 € baisse le point bas de 800 €', () => {
+    const d = buildInitialData() as any
+    const none = simulateScenarios(d, [], 6)
+    const rep = simulateScenarios(d, [{ name: 'r', items: [{ kind: 'once', label: 'Réparation', amount: -800, start: 0 }] }], 6)
+    expect(rep.totalCost).toBe(-800)
+    expect(rep.series[5].scenario).toBeCloseTo(none.series[5].scenario - 800, 2)
+  })
+  it('compteur de gains : abonnement résilié et envie abandonnée', () => {
+    const d = buildInitialData() as any
+    const acc = d.accounts.find((a: any) => !a.deleted)
+    d.recurrings.push({ id: 'nf', createdAt: '2026-01-01', updatedAt: '2026-01-01', name: 'Streaming', kind: 'expense', amount: 10, frequency: 'monthly', startDate: '2025-01-01', accountId: acc.id, active: false, endDate: '2026-01-01', isSubscription: true })
+    d.wishes = [{ id: 'w', createdAt: '', updatedAt: '', name: 'Casque', price: 120, status: 'dropped', decideAfter: '' }]
+    const g = gainsCounter(d, '2026-07-01')
+    expect(g.lines[0].value).toBeCloseTo(10 * 181 / 30.44, 1)
+    expect(g.lines[1].value).toBe(120)
+    expect(wealthProjection(d).points.length).toBe(5)
+  })
+})

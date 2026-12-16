@@ -172,6 +172,7 @@ export function buildExampleData(opts: SeedOptions = {}): AppData {
     notifications: [],
     ious: [],
     wishes: [],
+    scenarios: [],
     settings,
   }
 }
@@ -210,12 +211,12 @@ export function buildInitialData(opts: StartOptions = {}): AppData {
   }
   const settings = defaultSettings()
   settings.firstName = opts.firstName ?? ''
-  return { version: DATA_VERSION, accounts, categories, transactions: [], recurrings, budgets: [], goals: [], challenges: [], notifications: [], ious: [], wishes: [], settings }
+  return { version: DATA_VERSION, accounts, categories, transactions: [], recurrings, budgets: [], goals: [], challenges: [], notifications: [], ious: [], wishes: [], scenarios: [], settings }
 }
 
 export const emptyData = (): AppData => ({
   version: DATA_VERSION,
-  accounts: [], categories: [], transactions: [], recurrings: [], budgets: [], goals: [], challenges: [], notifications: [], ious: [], wishes: [],
+  accounts: [], categories: [], transactions: [], recurrings: [], budgets: [], goals: [], challenges: [], notifications: [], ious: [], wishes: [], scenarios: [],
   settings: defaultSettings(),
 })
 

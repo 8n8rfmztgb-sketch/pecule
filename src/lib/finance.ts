@@ -452,6 +452,11 @@ export function monthOverview(data: AppData, ref: DateStr = today()) {
 // Objectifs d'épargne
 // ============================================================
 
+/** Argent réservé dans des coffres sur les comptes disponibles (à ne pas dépenser) */
+export function reservedInVaults(data: AppData) {
+  const liquidIds = new Set(alive(data.accounts).filter((a) => isLiquid(a) && !a.archived).map((a) => a.id))
+  return round2(sum(alive(data.goals).filter((g) => g.vault && !g.archived && (!g.accountId || liquidIds.has(g.accountId))).map((g) => Math.max(0, g.initialAmount))))
+}
 export function goalSaved(data: AppData, g: Goal) {
   let v = g.initialAmount
   for (const t of data.transactions) {

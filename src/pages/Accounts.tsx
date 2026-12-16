@@ -6,6 +6,7 @@ import { accountBalance, alive, balanceSeries, balancesSummary, isDebt, isLiquid
 import { ACCOUNT_TYPES } from '../lib/defaults'
 import { addDays, fmt, parseAmount, round2, today } from '../lib/utils'
 import { BANK_PROVIDERS } from '../lib/bank'
+import { QUINZAINE_TYPES, quinzaineInterest, quinzaineTip } from '../lib/wealth'
 import { Icon } from '../components/icons'
 import { Amount, Badge, Button, Card, CatIcon, Field, IconButton, Money, Page, SectionTitle, Sheet, SignedAmountInput, Toggle, cx, useConfirm } from '../components/ui'
 import { Area, AreaChart, ResponsiveContainer } from '../components/charts'
@@ -123,6 +124,12 @@ function AccountSheet({ value, onClose }: { value: Partial<Account> | null; onCl
   const valid = f.name?.trim() && f.type && Number.isFinite(b)
   const save = () => {
     if (!valid) return
+    // Changement de taux : on garde l'ancien dans l'historique pour que les intérêts restent justes
+    const prevRate = value?.rate
+    if (f.id && f.rate !== undefined && prevRate !== undefined && f.rate !== prevRate) {
+      const hist = f.rateHistory?.length ? f.rateHistory : [{ from: '2000-01-01', rate: prevRate }]
+      f.rateHistory = [...hist.filter((h) => h.from !== today()), { from: today(), rate: f.rate }]
+    }
     const signed = f.type === 'credit' ? -Math.abs(b) : b
     if (f.id && round2(signed) === round2(current)) {
       upsert('accounts', { ...f, name: f.name!.trim() } as any)
@@ -160,12 +167,38 @@ function AccountSheet({ value, onClose }: { value: Partial<Account> | null; onCl
         {(f.type === 'livret' || f.type === 'livret_a' || f.type === 'lep' || f.type === 'placement' || f.type === 'credit') && (
           <Field label="Taux annuel (%)"><input className="field" inputMode="decimal" placeholder="Ex. 2,4" value={rateStr} onChange={(e) => { const t = e.target.value.replace(/[^0-9.,]/g, ''); setRateStr(t); const v = parseAmount(t); setF((x) => ({ ...x, rate: t && Number.isFinite(v) ? v : undefined })) }} /></Field>
         )}
+        {(f.type === 'livret' || f.type === 'livret_a' || f.type === 'lep' || f.type === 'placement') && (
+          <Field label="Date d’échéance (facultatif)" hint="Pour un PEL, un compte à terme… Je te préviens un mois avant, puis le jour même.">
+            <input type="date" className="field" value={f.maturityDate ?? ''} onChange={(e) => setF({ ...f, maturityDate: e.target.value || undefined })} />
+          </Field>
+        )}
+        {f.id && QUINZAINE_TYPES.has(f.type ?? '') && (f.rate || f.rateHistory?.length) ? <InterestPanel account={f as Account} /> : null}
         <Field label="Couleur">
           <div className="flex gap-2">{COLORS.map((c) => <button key={c} aria-label={c} onClick={() => setF({ ...f, color: c })} className={cx('h-8 w-8 rounded-full ring-offset-2 ring-offset-[var(--surface-solid)]', f.color === c && 'ring-2 ring-ink')} style={{ background: c }} />)}</div>
         </Field>
         <Toggle checked={f.includeInNetWorth !== false} onChange={(v) => setF({ ...f, includeInNetWorth: v })} label="Inclure dans le patrimoine" />
       </div>
     </Sheet>
+  )
+}
+
+/** Intérêts de l'année, calculés par quinzaine, et conseil de date pour verser ou retirer */
+function InterestPanel({ account }: { account: Account }) {
+  const data = useData()
+  const year = Number(today().slice(0, 4))
+  const r = useMemo(() => quinzaineInterest(data, account, year, today()), [data, account, year])
+  const tip = quinzaineTip(today())
+  return (
+    <div className="rounded-2xl bg-surface-2 p-3.5 ring-1 ring-line">
+      <p className="text-[14px] font-semibold">Intérêts {year} (calcul par quinzaine)</p>
+      <div className="mt-2 grid grid-cols-2 gap-2 text-center">
+        <div className="rounded-xl bg-[var(--surface-solid)] py-2"><p className="text-[11px] text-muted">Déjà acquis</p><Money value={r.earned} className="text-[15px] font-bold text-good" /></div>
+        <div className="rounded-xl bg-[var(--surface-solid)] py-2"><p className="text-[11px] text-muted">Estimés sur l’année</p><Money value={r.total} className="text-[15px] font-bold" /></div>
+      </div>
+      <p className="mt-2 text-[12.5px] leading-snug text-muted">{tip.deposit}</p>
+      <p className="mt-1 text-[12.5px] leading-snug text-muted">{tip.withdraw}</p>
+      <p className="mt-1.5 text-[11.5px] text-faint">Estimation sans nouveau mouvement d’ici décembre. Les intérêts sont versés par la banque en fin d’année.</p>
+    </div>
   )
 }
 

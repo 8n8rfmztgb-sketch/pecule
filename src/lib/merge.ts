@@ -5,7 +5,7 @@
 import type { AppData, CollectionKey, Entity } from './types'
 import { DATA_VERSION, defaultNotifPrefs, defaultSettings } from './defaults'
 
-export const COLLECTIONS: CollectionKey[] = ['accounts', 'categories', 'transactions', 'recurrings', 'budgets', 'goals', 'challenges', 'notifications', 'ious', 'wishes']
+export const COLLECTIONS: CollectionKey[] = ['accounts', 'categories', 'transactions', 'recurrings', 'budgets', 'goals', 'challenges', 'notifications', 'ious', 'wishes', 'scenarios']
 
 function mergeList<T extends Entity>(a: T[] = [], b: T[] = []): T[] {
   const map = new Map<string, T>()
@@ -72,6 +72,7 @@ export function migrate(d: Partial<AppData>): AppData {
     notifications: (d.notifications ?? []).slice(-300),
     ious: d.ious ?? [],
     wishes: d.wishes ?? [],
+    scenarios: d.scenarios ?? [],
     settings: s,
     ...(d.ownerId ? { ownerId: d.ownerId } : {}),
   }

@@ -25,6 +25,7 @@ const Assistant = lazy(() => import('./pages/Assistant'))
 const Ious = lazy(() => import('./pages/Ious'))
 const Wishes = lazy(() => import('./pages/Wishes'))
 const Reports = lazy(() => import('./pages/Reports'))
+const Future = lazy(() => import('./pages/Future'))
 const YearWrapped = lazy(() => import('./pages/YearWrapped'))
 const Stats = lazy(() => import('./pages/Stats'))
 const Subscriptions = lazy(() => import('./pages/Subscriptions'))
@@ -135,6 +136,7 @@ export default function App() {
               <Route path="/remboursements" element={<Ious />} />
               <Route path="/envies" element={<Wishes />} />
               <Route path="/bilans" element={<Reports />} />
+              <Route path="/avenir" element={<Future />} />
               <Route path="/bilan-annee" element={<YearWrapped />} />
               <Route path="/stats" element={<Stats />} />
               <Route path="/abonnements" element={<Subscriptions />} />
