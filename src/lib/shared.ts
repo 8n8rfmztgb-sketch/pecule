@@ -27,18 +27,38 @@ export function createSharedIous(tx: Transaction, participants: number, names: s
 /** Marque un remboursement comme reçu ; s'il est rattaché à une dépense, il la diminue (pas un revenu) */
 export function settleIou(data: AppData, iou: Iou, record = true) {
   const { upsert, addTx } = useStore.getState()
-  upsert('ious', { ...iou, settledAt: new Date().toISOString() })
-  if (!record) return
+  let settledTxId: string | undefined
   const expense = iou.txId ? data.transactions.find((t) => t.id === iou.txId && !t.deleted) : undefined
   const account = expense?.accountId ?? alive(data.accounts).find((a) => a.type === 'courant')?.id ?? alive(data.accounts)[0]?.id
-  if (!account) return
-  if (iou.direction === 'owed_to_me') {
-    addTx(expense
-      ? { kind: 'income', amount: iou.amount, date: today(), categoryId: expense.categoryId, subcategory: expense.subcategory, accountId: account, description: `Remboursement de ${iou.person}`, paymentMethod: 'virement', reimbursesTxId: expense.id }
-      : { kind: 'income', amount: iou.amount, date: today(), categoryId: 'inc-remboursement', subcategory: 'Ami / famille', accountId: account, description: `Remboursement de ${iou.person}`, paymentMethod: 'virement' })
-  } else {
-    addTx({ kind: 'expense', amount: iou.amount, date: today(), categoryId: data.categories.find((c) => c.name === 'Autres')?.id, accountId: account, description: `Remboursement à ${iou.person}`, paymentMethod: 'virement' })
+  if (record && account) {
+    if (iou.direction === 'owed_to_me') {
+      settledTxId = addTx(expense
+        ? { kind: 'income', amount: iou.amount, date: today(), categoryId: expense.categoryId, subcategory: expense.subcategory, accountId: account, description: `Remboursement de ${iou.person}`, paymentMethod: 'virement', reimbursesTxId: expense.id }
+        : { kind: 'income', amount: iou.amount, date: today(), categoryId: 'inc-remboursement', subcategory: 'Ami / famille', accountId: account, description: `Remboursement de ${iou.person}`, paymentMethod: 'virement' })
+    } else {
+      settledTxId = addTx({ kind: 'expense', amount: iou.amount, date: today(), categoryId: data.categories.find((c) => c.name === 'Autres')?.id, accountId: account, description: `Remboursement à ${iou.person}`, paymentMethod: 'virement' })
+    }
   }
+  upsert('ious', { ...iou, settledAt: new Date().toISOString(), settledTxId })
+}
+
+/** Opération de remboursement liée à un remboursement réglé (lien direct, ou retrouvée pour les anciens) */
+function settlementTx(data: AppData, iou: Iou) {
+  if (iou.settledTxId) return alive(data.transactions).find((t) => t.id === iou.settledTxId)
+  const label = iou.direction === 'owed_to_me' ? `Remboursement de ${iou.person}` : `Remboursement à ${iou.person}`
+  return alive(data.transactions)
+    .filter((t) => t.description === label && Math.abs(t.amount - iou.amount) < 0.005 && (iou.txId ? t.reimbursesTxId === iou.txId : !t.reimbursesTxId))
+    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0]
+}
+
+/** Annule un « reçu » : la personne doit de nouveau, et l'argent encaissé est retiré du solde */
+export function unsettleIou(iouId: string) {
+  const { data, upsert, remove } = useStore.getState()
+  const iou = data?.ious.find((i) => i.id === iouId)
+  if (!data || !iou?.settledAt) return
+  const tx = settlementTx(data, iou)
+  if (tx) remove('transactions', tx.id)
+  upsert('ious', { ...iou, settledAt: undefined, settledTxId: undefined })
 }
 
 export { round2 }

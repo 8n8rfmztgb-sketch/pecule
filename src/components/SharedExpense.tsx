@@ -3,10 +3,11 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useData, useStore } from '../lib/store'
 import type { Transaction } from '../lib/types'
 import { alive, reimbursedFor } from '../lib/finance'
-import { iousForTx, settleIou, sharedPlan, splitAmounts, type SharedPerson } from '../lib/shared'
+import { iousForTx, settleIou, sharedPlan, splitAmounts, unsettleIou, type SharedPerson } from '../lib/shared'
 import { addDays, fmt, fmtDate, round2, today } from '../lib/utils'
 import { Icon } from './icons'
-import { Money, Toggle, cx, haptic } from './ui'
+import { Money, Toggle, cx, haptic, useConfirm } from './ui'
+import type { Dispatch, SetStateAction } from 'react'
 
 export function SharedEditor({ amount, on, setOn, participants, setParticipants, names, setNames }: {
   amount: number; on: boolean; setOn: (v: boolean) => void; participants: number; setParticipants: (n: number) => void; names: string[]; setNames: (n: string[]) => void
@@ -46,43 +47,12 @@ export function SharedEditor({ amount, on, setOn, participants, setParticipants,
   )
 }
 
-/** Suivi d'une dépense partagée déjà enregistrée */
-export function SharedStatus({ tx }: { tx: Transaction }) {
-  const data = useData()
-  const toast = useStore((s) => s.toast)
-  const ious = iousForTx(data, tx.id)
-  const back = reimbursedFor(data, tx.id)
-  const pending = ious.filter((i) => !i.settledAt)
-  if (!ious.length && !back) return null
-  return (
-    <div className="rounded-2xl bg-surface-2 p-3.5 ring-1 ring-line">
-      <p className="text-[14px] font-semibold">Dépense partagée</p>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-xl bg-[var(--surface-solid)] py-1.5"><p className="text-[10.5px] text-muted">Payé</p><Money value={tx.amount} className="text-[14px] font-bold" /></div>
-        <div className="rounded-xl bg-[var(--surface-solid)] py-1.5"><p className="text-[10.5px] text-muted">Remboursé</p><Money value={back} className="text-[14px] font-bold text-good" /></div>
-        <div className="rounded-xl bg-[var(--surface-solid)] py-1.5"><p className="text-[10.5px] text-muted">Ta part</p><Money value={round2(tx.amount - back)} className="text-[14px] font-bold" /></div>
-      </div>
-      <div className="mt-2.5 space-y-1.5">
-        {ious.map((i) => (
-          <div key={i.id} className="flex items-center gap-2.5 text-[13.5px]">
-            <span className={cx('grid h-7 w-7 place-items-center rounded-full text-[12px] font-bold', i.settledAt ? 'bg-good/15 text-good' : 'bg-warn/15 text-warn')}>{i.settledAt ? <Icon name="Check" size={14} /> : i.person.slice(0, 1).toUpperCase()}</span>
-            <span className="flex-1">{i.person}</span>
-            <Money value={i.amount} className="font-semibold" />
-            {i.settledAt ? <span className="w-16 text-right text-[12px] text-good">Reçu</span> : (
-              <button type="button" onClick={() => { settleIou(data, i); haptic(12); toast(`${fmt(i.amount)} de ${i.person} : ta dépense diminue`) }} className="press w-16 rounded-full bg-good px-2 py-1 text-[12px] font-semibold text-white">Reçu</button>
-            )}
-          </div>
-        ))}
-      </div>
-      {pending.length > 0 && <p className="mt-2 text-[11.5px] text-faint">Encore {fmt(pending.reduce((a, i) => a + i.amount, 0))} attendus.</p>}
-    </div>
-  )
-}
-
 /** Modifier une dépense partagée déjà enregistrée : noms, personnes, montant, remboursements reçus */
-export function SharedManage({ tx, amount, people, setPeople }: { tx: Transaction; amount: number; people: SharedPerson[]; setPeople: (p: SharedPerson[]) => void }) {
+export function SharedManage({ tx, amount, people, setPeople }: { tx: Transaction; amount: number; people: SharedPerson[]; setPeople: Dispatch<SetStateAction<SharedPerson[]>> }) {
   const data = useData()
   const toast = useStore((s) => s.toast)
+  const [confirm, confirmNode] = useConfirm()
+  const mark = (key: string, patch: Partial<SharedPerson>) => setPeople((ps) => ps.map((p) => (p.key === key ? { ...p, ...patch } : p)))
   const ok = Number.isFinite(amount) && amount > 0
   const plan = sharedPlan(ok ? amount : tx.amount, people)
   const back = reimbursedFor(data, tx.id)
@@ -94,10 +64,22 @@ export function SharedManage({ tx, amount, people, setPeople }: { tx: Transactio
     const iou = p.iouId ? iousForTx(data, tx.id).find((x) => x.id === p.iouId) : undefined
     if (!iou) return
     const amt = plan.amounts[i]
-    settleIou(data, { ...iou, person: p.name.trim() || iou.person, amount: amt })
-    set(i, { settled: true, paid: amt })
+    const who = p.name.trim() || iou.person
+    settleIou(data, { ...iou, person: who, amount: amt })
+    mark(p.key, { settled: true, paid: amt })
     haptic(12)
-    toast(`${fmt(amt)} de ${p.name.trim() || iou.person} : ta dépense diminue`)
+    toast(`${fmt(amt)} de ${who} : ta dépense diminue`, 'success', () => { unsettleIou(iou.id); mark(p.key, { settled: false }) })
+  }
+  const reopen = async (i: number) => {
+    const p = people[i]
+    if (!p.iouId) return
+    const who = p.name.trim() || `Personne ${i + 1}`
+    const ok = await confirm({ title: `Remettre ${who} en attente ?`, text: `${who} te devra de nouveau ${fmt(p.paid)}, et ce remboursement sera retiré de ton solde.`, confirm: 'Remettre en attente' })
+    if (!ok) return
+    unsettleIou(p.iouId)
+    mark(p.key, { settled: false })
+    haptic(10)
+    toast(`${who} doit de nouveau ${fmt(p.paid)}`)
   }
   return (
     <div className="rounded-2xl bg-surface-2 p-3.5 ring-1 ring-line">
@@ -119,7 +101,7 @@ export function SharedManage({ tx, amount, people, setPeople }: { tx: Transactio
             <input className="field min-w-0 flex-1 !py-1.5 text-[14px]" value={p.name} maxLength={30} placeholder={`Prénom ${i + 1}`} aria-label={`Prénom de la personne ${i + 1}`} onChange={(e) => set(i, { name: e.target.value })} />
             <Money value={plan.amounts[i]} className={cx('w-16 shrink-0 text-right text-[13.5px] font-semibold', !p.settled && 'text-bad')} />
             {p.settled ? (
-              <span className="grid w-[74px] shrink-0 place-items-center text-[12px] font-medium text-good">Reçu</span>
+              <button type="button" onClick={() => reopen(i)} aria-label={`${p.name || 'Cette personne'} a payé. Toucher pour annuler`} className="press w-[74px] shrink-0 rounded-full py-1 text-[12px] font-medium text-good ring-1 ring-good/30">Reçu ↺</button>
             ) : (
               <div className="flex w-[74px] shrink-0 items-center justify-end gap-1">
                 {p.iouId && <button type="button" onClick={() => settle(i)} className="press rounded-full bg-good px-2 py-1 text-[12px] font-semibold text-white">Reçu</button>}
@@ -134,7 +116,9 @@ export function SharedManage({ tx, amount, people, setPeople }: { tx: Transactio
           <Icon name="Plus" size={15} /> Ajouter une personne
         </button>
       )}
+      {confirmNode}
       <p className="mt-2 text-[11.5px] leading-snug text-faint">
+        {people.some((p) => p.settled) && 'Erreur ? Touche « Reçu ↺ » pour remettre la personne en attente. '}
         {people.length === 0 ? 'Plus personne : la dépense redeviendra entièrement à ta charge.'
           : plan.pending > 0 ? `Encore ${fmt(plan.pending)} attendus. Ceux qui ont déjà payé gardent leur montant ; les autres prennent la nouvelle part.`
           : 'Tout le monde a remboursé.'}

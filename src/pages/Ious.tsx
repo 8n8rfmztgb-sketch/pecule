@@ -4,7 +4,7 @@ import { useData, useStore } from '../lib/store'
 import type { Iou } from '../lib/types'
 import { alive } from '../lib/finance'
 import { iouSummary } from '../lib/extras'
-import { settleIou } from '../lib/shared'
+import { settleIou, unsettleIou } from '../lib/shared'
 import { fmt, fmtDate, parseAmount, relDay, today } from '../lib/utils'
 import { Badge, Button, Card, Empty, Field, IconButton, Money, Page, SectionTitle, Segmented, Sheet, Toggle, cx, useConfirm } from '../components/ui'
 import { Icon } from '../components/icons'
@@ -15,6 +15,14 @@ export default function Ious() {
   const s = iouSummary(data)
   const done = alive(data.ious).filter((i) => i.settledAt).sort((a, b) => (b.settledAt ?? '').localeCompare(a.settledAt ?? ''))
   const t = today()
+  const toast = useStore((st) => st.toast)
+  const [confirm, confirmNode] = useConfirm()
+  const reopen = async (i: Iou) => {
+    const ok = await confirm({ title: 'Remettre en cours ?', text: i.direction === 'owed_to_me' ? `${i.person} te devra de nouveau ${fmt(i.amount)}, et ce remboursement sera retiré de ton solde.` : `Tu devras de nouveau ${fmt(i.amount)} à ${i.person}.`, confirm: 'Remettre en cours' })
+    if (!ok) return
+    unsettleIou(i.id)
+    toast('Remis en cours')
+  }
   return (
     <Page title="Remboursements" back right={<IconButton name="Plus" label="Ajouter" onClick={() => setEdit({ direction: 'owed_to_me', date: t })} />}>
       <div className="grid grid-cols-2 gap-3">
@@ -44,10 +52,17 @@ export default function Ious() {
       {done.length > 0 && (
         <>
           <SectionTitle>Réglés</SectionTitle>
-          <Card className="!py-1">{done.slice(0, 20).map((i) => <div key={i.id} className="flex justify-between border-b border-line py-2.5 text-[14px] last:border-0"><span className="text-muted">{i.direction === 'owed_to_me' ? `${i.person} t’a remboursé` : `Remboursé à ${i.person}`}</span><Money value={i.amount} /></div>)}</Card>
+          <Card className="!py-1">{done.slice(0, 20).map((i) => (
+            <button key={i.id} type="button" onClick={() => reopen(i)} className="press flex w-full items-center justify-between gap-2 border-b border-line py-2.5 text-left text-[14px] last:border-0">
+              <span className="text-muted">{i.direction === 'owed_to_me' ? `${i.person} t’a remboursé` : `Remboursé à ${i.person}`}</span>
+              <span className="flex items-center gap-2"><Money value={i.amount} /><span className="text-[12px] text-faint">↺</span></span>
+            </button>
+          ))}</Card>
+          <p className="mt-1.5 px-1 text-[11.5px] text-faint">Marqué réglé par erreur ? Touche la ligne pour le remettre en cours.</p>
         </>
       )}
       <IouSheet value={edit} onClose={() => setEdit(null)} />
+      {confirmNode}
     </Page>
   )
 }
@@ -69,8 +84,9 @@ function IouSheet({ value, onClose }: { value: Partial<Iou> | null; onClose: () 
   const save = () => { if (!valid) return; upsert('ious', { ...f, person: f.person!.trim(), amount: amt } as any); toast(f.id ? 'Modifié' : 'Ajouté, je te le rappellerai'); onClose() }
   const settle = () => {
     if (!f.id || !valid) return
+    const id = f.id
     settleIou(data, { ...(f as Iou), amount: amt }, record && Boolean(account))
-    toast('Marqué comme réglé 🎉'); onClose()
+    toast('Marqué comme réglé 🎉', 'success', () => unsettleIou(id)); onClose()
   }
   return (
     <Sheet open={Boolean(value)} onClose={onClose} title={f.id ? 'Remboursement' : 'Nouveau remboursement'} full footer={

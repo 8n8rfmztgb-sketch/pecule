@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef } from 'react'
 import { useStore } from '../lib/store'
@@ -8,7 +9,8 @@ import { Mascot } from './Mascot'
 export function Toasts() {
   const toasts = useStore((s) => s.toasts)
   const dismiss = useStore((s) => s.dismissToast)
-  return (
+  // Rendu dans <body> pour passer au-dessus des feuilles ouvertes (sinon « Annuler » n'est pas touchable)
+  return createPortal(
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[90] flex flex-col items-center gap-2 px-4 pt-[max(env(safe-area-inset-top),12px)]">
       <AnimatePresence>
         {toasts.map((t) => (
@@ -32,7 +34,8 @@ export function Toasts() {
           </motion.div>
         ))}
       </AnimatePresence>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

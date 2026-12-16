@@ -264,6 +264,8 @@ export interface Iou extends Entity {
   settledAt?: string
   /** Dépense partagée d'origine */
   txId?: ID
+  /** Opération créée quand le remboursement a été encaissé (pour pouvoir l'annuler) */
+  settledTxId?: ID
 }
 
 export interface KeyDate {

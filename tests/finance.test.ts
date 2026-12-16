@@ -364,3 +364,26 @@ describe('dépense partagée modifiée', () => {
     expect(sharedPlan(40, []).myShare).toBe(40)
   })
 })
+
+import { useStore } from '../src/lib/store'
+import { settleIou as settle2, unsettleIou, createSharedIous as create2, iousForTx as ious2 } from '../src/lib/shared'
+import { expensesOf as exp2 } from '../src/lib/finance'
+describe('annuler un remboursement reçu', () => {
+  it('remet la personne en attente et retire le remboursement', () => {
+    useStore.setState({ data: buildInitialData() as any })
+    const st = useStore.getState()
+    const acc = st.data!.accounts.find((a) => !a.deleted)!
+    const id = st.addTx({ kind: 'expense', amount: 40, date: '2026-12-10', accountId: acc.id, categoryId: st.data!.categories.find((c) => c.kind === 'expense')!.id, description: 'Padel test', paymentMethod: 'carte' } as any)
+    const tx = useStore.getState().data!.transactions.find((t) => t.id === id)!
+    create2(tx, 4, ['A', 'B', 'C'], 'Padel test')
+    const iou = ious2(useStore.getState().data!, id)[0]
+    settle2(useStore.getState().data!, iou)
+    const after = useStore.getState().data!
+    const back = after.transactions.filter((t) => t.reimbursesTxId === id && !t.deleted)
+    expect(back.length).toBe(1)
+    unsettleIou(iou.id)
+    const d = useStore.getState().data!
+    expect(d.ious.find((i) => i.id === iou.id)!.settledAt).toBeUndefined()
+    expect(d.transactions.filter((t) => t.reimbursesTxId === id && !t.deleted).length).toBe(0)
+  })
+})
