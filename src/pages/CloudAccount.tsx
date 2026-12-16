@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { authedFetch, cloudConfigured, supabase } from '../lib/supabase'
-import { syncNow } from '../lib/sync'
+import { adoptConnectedAccount, syncNow } from '../lib/sync'
 import { Icon } from '../components/icons'
 import { Badge, Button, Card, Field, Page, SectionTitle, Segmented, useConfirm } from '../components/ui'
 
@@ -83,11 +83,24 @@ export default function CloudAccount() {
         </Card>
       ) : (
         <>
+          {sync === 'conflict' && (
+            <Card className="mb-3 space-y-3 ring-1 ring-warn/40">
+              <p className="flex gap-2 text-[14px] font-semibold"><Icon name="TriangleAlert" size={18} className="shrink-0 text-warn" />Les données de cet appareil appartiennent à un autre compte</p>
+              <p className="text-[13.5px] leading-relaxed text-muted">Pour ne jamais mélanger deux personnes, rien n’a été synchronisé. Choisis quoi faire :</p>
+              <Button className="w-full" icon="Download" onClick={async () => {
+                if (!(await confirm({ title: `Charger les données de ${userEmail} ?`, text: 'Les données actuelles de l’appareil seront mises de côté dans une sauvegarde de l’appareil, puis remplacées.', confirm: 'Charger' }))) return
+                const ok = await adoptConnectedAccount()
+                if (ok) toast('Données du compte chargées')
+                else if (await confirm({ title: 'Ce compte n’a encore aucune donnée', text: 'Effacer les données de l’appareil et configurer ce compte depuis zéro ?', confirm: 'Repartir de zéro', danger: true })) { await wipeLocal(); location.reload() }
+              }}>Utiliser les données de ce compte</Button>
+              <Button variant="secondary" className="w-full" icon="LogOut" onClick={async () => { await supabase!.auth.signOut(); toast('Déconnecté : les données de l’appareil sont intactes') }}>Me déconnecter et garder l’appareil tel quel</Button>
+            </Card>
+          )}
           <Card className="space-y-3">
             <div className="flex items-center gap-3">
               <span className="grad-accent grid h-11 w-11 place-items-center rounded-full text-white"><Icon name="User" size={20} /></span>
               <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-semibold">{userEmail}</p><p className="text-[12.5px] text-muted">{lastSync ? `Dernière synchro : ${new Date(lastSync).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'Pas encore synchronisé'}</p></div>
-              <Badge tone={sync === 'error' ? 'bad' : sync === 'offline' ? 'warn' : 'good'}>{sync === 'syncing' ? 'En cours' : sync === 'error' ? 'Erreur' : sync === 'offline' ? 'Hors ligne' : 'À jour'}</Badge>
+              <Badge tone={sync === 'error' ? 'bad' : sync === 'offline' || sync === 'conflict' ? 'warn' : 'good'}>{sync === 'syncing' ? 'En cours' : sync === 'error' ? 'Erreur' : sync === 'offline' ? 'Hors ligne' : sync === 'conflict' ? 'En pause' : 'À jour'}</Badge>
             </div>
             <Button variant="secondary" className="w-full" icon="RefreshCw" loading={busy || sync === 'syncing'} onClick={async () => { setBusy(true); const ok = await syncNow(); setBusy(false); toast(ok ? 'Synchronisé' : 'Synchronisation impossible', ok ? 'success' : 'error') }}>Synchroniser maintenant</Button>
           </Card>
@@ -99,8 +112,11 @@ export default function CloudAccount() {
           </Card>
           <div className="mt-4 space-y-2">
             <Button variant="secondary" className="w-full" icon="LogOut" onClick={async () => {
-              if (!(await confirm({ title: 'Se déconnecter ?', text: 'Tes données restent disponibles sur cet appareil ; la synchronisation sera suspendue.', confirm: 'Déconnexion' }))) return
+              if (!(await confirm({ title: 'Se déconnecter ?', text: 'La synchronisation sera suspendue.', confirm: 'Déconnexion' }))) return
+              // Appareil partagé : proposer d'effacer les données locales (elles restent dans le compte)
+              const wipeToo = await confirm({ title: 'Effacer aussi les données de cet appareil ?', text: 'Conseillé si quelqu’un d’autre utilise ce téléphone. Elles restent sauvegardées dans ton compte et reviendront à ta prochaine connexion.', confirm: 'Effacer l’appareil', cancel: 'Garder', danger: true })
               await supabase!.auth.signOut()
+              if (wipeToo) { await wipeLocal(); location.reload(); return }
               toast('Déconnecté')
             }}>Se déconnecter</Button>
             <Button variant="danger" className="w-full" icon="Trash2" onClick={async () => {

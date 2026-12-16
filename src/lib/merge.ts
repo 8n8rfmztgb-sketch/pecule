@@ -27,9 +27,30 @@ export function mergeData(local: AppData, remote: AppData): AppData {
     if (!prev || n.updatedAt > prev.updatedAt) seen.set(n.key, n)
   }
   out.notifications = [...seen.values()]
-  out.settings = (remote.settings?.updatedAt ?? '') > (local.settings?.updatedAt ?? '') ? remote.settings : local.settings
+  out.settings = mergeSettings(local.settings, remote.settings)
+  out.ownerId = local.ownerId ?? remote.ownerId
   out.version = Math.max(local.version ?? 1, remote.version ?? 1)
   return migrate(out)
+}
+
+/** Réglages fusionnés un par un : changer le thème sur un appareil n'efface plus un autre réglage changé ailleurs */
+export function mergeSettings(a: AppData['settings'], b: AppData['settings']): AppData['settings'] {
+  if (!a) return b
+  if (!b) return a
+  const newer = (b.updatedAt ?? '') > (a.updatedAt ?? '') ? b : a
+  const older = newer === a ? b : a
+  const fa = a.fieldUpdatedAt ?? {}, fb = b.fieldUpdatedAt ?? {}
+  const out: any = { ...older, ...newer }
+  const keys = new Set([...Object.keys(fa), ...Object.keys(fb)])
+  for (const k of keys) {
+    const ta = fa[k] ?? '', tb = fb[k] ?? ''
+    if (ta || tb) out[k] = tb > ta ? (b as any)[k] : (a as any)[k]
+  }
+  const fu: Record<string, string> = { ...fa }
+  for (const [k, v] of Object.entries(fb)) if (!fu[k] || v > fu[k]) fu[k] = v
+  out.fieldUpdatedAt = fu
+  out.updatedAt = newer.updatedAt
+  return out
 }
 
 /** Migration / normalisation d'un état chargé (ancienne version, sauvegarde importée…) */
@@ -51,13 +72,14 @@ export function migrate(d: Partial<AppData>): AppData {
     notifications: (d.notifications ?? []).slice(-300),
     ious: d.ious ?? [],
     settings: s,
+    ...(d.ownerId ? { ownerId: d.ownerId } : {}),
   }
   return out
 }
 
-/** Nettoie les éléments supprimés depuis plus de 90 jours (taille de la sauvegarde) */
+/** Nettoie les éléments supprimés depuis plus d'un an : un appareil resté longtemps hors ligne ne fait pas réapparaître ce qui a été supprimé */
 export function compact(d: AppData): AppData {
-  const limit = new Date(Date.now() - 90 * 86400000).toISOString()
+  const limit = new Date(Date.now() - 365 * 86400000).toISOString()
   const out = { ...d }
   for (const k of COLLECTIONS) (out as any)[k] = (d as any)[k].filter((x: Entity) => !(x.deleted && x.updatedAt < limit))
   return out

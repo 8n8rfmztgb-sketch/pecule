@@ -297,8 +297,8 @@ export function Sheet({ open, onClose, title, children, footer, full }: { open: 
 
 // ---------------------------------------------------------------- Confirmation
 export function useConfirm() {
-  const [state, setState] = useState<{ title: string; text?: string; confirm?: string; danger?: boolean; resolve: (v: boolean) => void } | null>(null)
-  const ask = (o: { title: string; text?: string; confirm?: string; danger?: boolean }) => new Promise<boolean>((resolve) => setState({ ...o, resolve }))
+  const [state, setState] = useState<{ title: string; text?: string; confirm?: string; cancel?: string; danger?: boolean; resolve: (v: boolean) => void } | null>(null)
+  const ask = (o: { title: string; text?: string; confirm?: string; cancel?: string; danger?: boolean }) => new Promise<boolean>((resolve) => setState({ ...o, resolve }))
   const node = createPortal(
     <AnimatePresence>
       {state && (
@@ -309,7 +309,7 @@ export function useConfirm() {
             <p className="text-[17px] font-bold">{state.title}</p>
             {state.text && <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{state.text}</p>}
             <div className="mt-5 grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={() => { state.resolve(false); setState(null) }}>Annuler</Button>
+              <Button variant="secondary" onClick={() => { state.resolve(false); setState(null) }}>{state.cancel ?? 'Annuler'}</Button>
               <Button variant={state.danger ? 'danger' : 'primary'} onClick={() => { state.resolve(true); setState(null) }}>{state.confirm ?? 'Confirmer'}</Button>
             </div>
           </motion.div>

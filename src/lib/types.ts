@@ -218,6 +218,8 @@ export type Accent = 'indigo' | 'emeraude' | 'corail' | 'ambre' | 'ocean' | 'ros
 
 export interface Settings {
   updatedAt: string
+  /** Date de modification de chaque réglage, pour fusionner réglage par réglage */
+  fieldUpdatedAt?: Record<string, string>
   firstName: string
   age?: number
   livingSituation: 'parents' | 'locataire' | 'proprietaire' | 'autre'
@@ -294,6 +296,8 @@ export interface AppData {
   notifications: AppNotification[]
   ious: Iou[]
   settings: Settings
+  /** Compte auquel appartiennent ces données (empêche de les mélanger avec un autre compte) */
+  ownerId?: string
 }
 
-export type CollectionKey = Exclude<keyof AppData, 'version' | 'settings'>
+export type CollectionKey = Exclude<keyof AppData, 'version' | 'settings' | 'ownerId'>

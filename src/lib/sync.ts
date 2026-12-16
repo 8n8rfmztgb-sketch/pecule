@@ -26,6 +26,9 @@ export async function syncNow(): Promise<boolean> {
   const user = await currentUserId()
   if (!user) { st.setSync('local'); return false }
   if (!navigator.onLine) { st.setSync('offline', user.email ?? ''); return false }
+  // Données d'un autre compte sur cet appareil : on ne fusionne jamais, on demande
+  const owner = useStore.getState().data!.ownerId
+  if (owner && owner !== user.id) { st.setSync('conflict', user.email ?? ''); return false }
   running = true
   st.setSync('syncing', user.email ?? '')
   try {
@@ -41,7 +44,7 @@ export async function syncNow(): Promise<boolean> {
       const add: AppNotification[] = logs.filter((l) => !keys.has(l.key)).map((l) => ({ id: uid(), createdAt: l.sent_at, updatedAt: l.sent_at, key: l.key, type: l.type, title: l.title, body: l.body, url: l.url, date: l.sent_at, read: false, pushed: true }))
       if (add.length) merged = { ...merged, notifications: [...merged.notifications, ...add].slice(-300) }
     }
-    merged = compact(merged)
+    merged = compact({ ...merged, ownerId: user.id })
     const { error: upErr } = await supabase.from('user_data').upsert({ user_id: user.id, data: merged, updated_at: nowIso(), device: navigator.userAgent.slice(0, 120) })
     if (upErr) throw upErr
     useStore.getState().replaceData(merged, true)
@@ -82,5 +85,21 @@ export async function pullRemote(): Promise<AppData | null> {
   const user = await currentUserId()
   if (!user) return null
   const { data } = await supabase.from('user_data').select('data').eq('user_id', user.id).maybeSingle()
-  return (data?.data as AppData) ?? null
+  return data?.data ? ({ ...(data.data as AppData), ownerId: user.id }) : null
+}
+
+/**
+ * Conflit de compte : remplace les données de l'appareil par celles du compte connecté.
+ * Les données présentes sont d'abord gardées dans une sauvegarde de l'appareil.
+ * Renvoie false si le compte connecté n'a encore aucune donnée (il faut alors repartir de zéro).
+ */
+export async function adoptConnectedAccount(): Promise<boolean> {
+  const { set: idbSet } = await import('idb-keyval')
+  const cur = useStore.getState().data
+  if (cur) await idbSet('backup:autre-compte', cur).catch(() => {})
+  const remote = await pullRemote()
+  if (!remote) return false
+  useStore.getState().replaceData(remote, true)
+  scheduleSync(300)
+  return true
 }

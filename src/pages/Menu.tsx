@@ -39,7 +39,7 @@ export default function Menu() {
         <span className={cx('grid h-11 w-11 place-items-center rounded-full', email ? 'grad-accent text-white' : 'bg-surface-2 text-muted')}><Icon name={email ? 'User' : 'CloudOff'} size={20} /></span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15.5px] font-semibold">{data.settings.firstName || 'Mon espace'}</p>
-          <p className="truncate text-[12.5px] text-muted">{email ? `${email} · ${sync === 'syncing' ? 'synchronisation…' : sync === 'error' ? 'erreur de synchronisation' : sync === 'offline' ? 'hors ligne' : 'synchronisé'}` : 'Données sur cet appareil uniquement'}</p>
+          <p className="truncate text-[12.5px] text-muted">{email ? `${email} · ${sync === 'syncing' ? 'synchronisation…' : sync === 'conflict' ? 'données d’un autre compte' : sync === 'error' ? 'erreur de synchronisation' : sync === 'offline' ? 'hors ligne' : 'synchronisé'}` : 'Données sur cet appareil uniquement'}</p>
         </div>
         <Icon name="ChevronRight" size={18} className="text-faint" />
       </Card>

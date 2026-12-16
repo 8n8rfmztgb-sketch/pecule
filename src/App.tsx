@@ -1,3 +1,4 @@
+import { runDailyBackup } from './lib/backups'
 import { cleanupReceipts } from './lib/receipts'
 import { AnimatePresence, motion } from 'framer-motion'
 import { lazy, Suspense, useEffect } from 'react'
@@ -60,7 +61,7 @@ export default function App() {
     startSync()
     startLocalAlerts()
     // Nettoyage des photos de justificatifs orphelines, après la première synchronisation
-    const cleanup = setTimeout(() => { const d = useStore.getState().data; if (d) void cleanupReceipts(d) }, 10000)
+    const cleanup = setTimeout(() => { const d = useStore.getState().data; if (d) { void cleanupReceipts(d); void runDailyBackup(d) } }, 10000)
     const onVis = () => { if (document.visibilityState === 'visible') useStore.getState().runAutoPost() }
     document.addEventListener('visibilitychange', onVis)
     return () => { clearTimeout(cleanup); document.removeEventListener('visibilitychange', onVis) }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useData, useStore } from '../lib/store'
 import type { Accent, AppData, AppStyle } from '../lib/types'
@@ -9,6 +9,9 @@ import { parseAmount, sha256, today } from '../lib/utils'
 import { Icon } from '../components/icons'
 import { Button, Card, Field, Page, Range, Row, SectionTitle, Segmented, Sheet, Toggle, cx, useConfirm } from '../components/ui'
 import { PinPad } from '../components/LockScreen'
+import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, hashPin } from '../lib/lock'
+import { BackupsSheet } from '../components/Backups'
+import { buildRestored } from '../lib/backups'
 
 const ACCENTS: Array<{ v: Accent; l: string; c: [string, string] }> = [
   { v: 'indigo', l: 'Indigo', c: ['#7c80ff', '#a78bfa'] },
@@ -46,6 +49,10 @@ export default function SettingsPage() {
   const [pinMode, setPinMode] = useState<null | 'set' | 'confirm'>(null)
   const [firstPin, setFirstPin] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const [backups, setBackups] = useState(false)
+  const [bio, setBio] = useState(biometricEnabled())
+  const [bioOk, setBioOk] = useState(false)
+  useEffect(() => { void biometricAvailable().then(setBioOk) }, [])
 
   const exportJson = () => {
     download(`pecule-sauvegarde-${today()}.json`, JSON.stringify({ app: 'Pécule', exportedAt: new Date().toISOString(), data }, null, 2), 'application/json')
@@ -58,7 +65,10 @@ export default function SettingsPage() {
       const d: AppData = obj?.data && validateBackup(obj.data) ? obj.data : obj
       if (!validateBackup(d)) throw new Error()
       if (!(await confirm({ title: 'Restaurer cette sauvegarde ?', text: 'Tes données actuelles seront remplacées par celles du fichier.', confirm: 'Restaurer', danger: true }))) return
-      replaceData(migrate({ ...d, settings: { ...d.settings, onboarded: true, updatedAt: new Date().toISOString() } }))
+      // Les éléments restaurés reprennent une date récente pour l'emporter à la synchronisation
+      const cur = useStore.getState().data!
+      const r = buildRestored(cur, migrate({ ...d, settings: { ...d.settings, onboarded: true } }))
+      replaceData(r)
       toast('Sauvegarde restaurée')
     } catch { toast('Fichier invalide', 'error') }
   }
@@ -115,7 +125,8 @@ export default function SettingsPage() {
       <SectionTitle>Sécurité et confidentialité</SectionTitle>
       <Card className="space-y-4">
         <Toggle checked={s.hideAmounts} onChange={(v) => updateSettings({ hideAmounts: v })} label="Mode discret" desc="Masque les montants (utile en public)" />
-        <Toggle checked={Boolean(s.pinHash)} onChange={(v) => { if (v) setPinMode('set'); else updateSettings({ pinHash: undefined }) }} label="Code de verrouillage" desc="Code à 4 chiffres à l’ouverture de l’application" />
+        <Toggle checked={Boolean(s.pinHash)} onChange={(v) => { if (v) setPinMode('set'); else { updateSettings({ pinHash: undefined }); disableBiometric(); setBio(false) } }} label="Code de verrouillage" desc="Code à 4 chiffres à l’ouverture de l’application" />
+        {s.pinHash && bioOk && <Toggle checked={bio} onChange={async (v) => { if (v) { const ok = await enableBiometric(); setBio(ok); toast(ok ? 'Face ID activé sur cet appareil' : 'Face ID indisponible ici', ok ? 'success' : 'error') } else { disableBiometric(); setBio(false) } }} label="Déverrouiller avec Face ID" desc="Sur cet appareil. Le code reste utilisable en secours." />}
         {s.pinHash && <Button size="sm" variant="secondary" icon="Lock" onClick={() => useStore.getState().setLocked(true)}>Verrouiller maintenant</Button>}
       </Card>
 
@@ -133,6 +144,7 @@ export default function SettingsPage() {
 
       <SectionTitle>Mes données</SectionTitle>
       <Card className="!py-1">
+        <Row icon="History" color="#a78bfa" title="Sauvegardes automatiques" subtitle="Une par jour, 7 jours gardés · revenir en arrière" chevron onClick={() => setBackups(true)} />
         <Row icon="Download" color="var(--good)" title="Exporter une sauvegarde complète" subtitle="Fichier JSON, restaurable" onClick={exportJson} />
         <Row icon="Upload" color="#38bdf8" title="Restaurer une sauvegarde" onClick={() => fileRef.current?.click()} />
         <Row icon="FileUp" color="#fbbf24" title="Exporter les opérations (CSV)" subtitle="Compatible Excel / Numbers" onClick={() => download(`pecule-operations-${today()}.csv`, exportTransactionsCsv(data), 'text/csv;charset=utf-8')} />
@@ -154,11 +166,12 @@ export default function SettingsPage() {
             onComplete={async (pin) => {
               if (pinMode === 'set') { setFirstPin(pin); setPinMode('confirm'); return }
               if (pin !== firstPin) { toast('Les codes ne correspondent pas', 'error'); setPinMode('set'); return }
-              updateSettings({ pinHash: await sha256('pecule:' + pin) })
+              updateSettings({ pinHash: await hashPin(pin) })
               setPinMode(null); toast('Code activé')
             }} />
         </div>
       </Sheet>
+    <BackupsSheet open={backups} onClose={() => setBackups(false)} />
     </Page>
   )
 }

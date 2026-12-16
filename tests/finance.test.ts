@@ -447,3 +447,43 @@ describe('lot 1 : prélèvements automatiques', () => {
     expect(unusualExpenses(useStore.getState().data!, '2026-12-16').some((u) => u.tx.id === id)).toBe(false)
   })
 })
+
+import { mergeSettings } from '../src/lib/merge'
+import { buildRestored } from '../src/lib/backups'
+import { hashPin, verifyPin } from '../src/lib/lock'
+import { sha256 } from '../src/lib/utils'
+describe('lot 2 : protection des données', () => {
+  it('réglages fusionnés un par un', () => {
+    const base = buildInitialData().settings
+    const a = { ...base, theme: 'dark', updatedAt: '2026-12-10T10:00:00Z', fieldUpdatedAt: { theme: '2026-12-10T10:00:00Z' } } as any
+    const b = { ...base, style: 'pastel', updatedAt: '2026-12-11T10:00:00Z', fieldUpdatedAt: { style: '2026-12-11T10:00:00Z' } } as any
+    const m = mergeSettings(a, b)
+    expect(m.theme).toBe('dark')
+    expect(m.style).toBe('pastel')
+  })
+  it('le propriétaire est conservé à la fusion', () => {
+    const a = { ...buildInitialData(), ownerId: 'u1' } as any
+    expect(mergeData(a, buildInitialData() as any).ownerId).toBe('u1')
+  })
+  it('une restauration l\'emporte à la synchronisation et retire ce qui a été ajouté après', () => {
+    useStore.setState({ data: buildInitialData() as any })
+    const snap = JSON.parse(JSON.stringify(useStore.getState().data))
+    const acc = snap.accounts.find((a: any) => !a.deleted)
+    const id = useStore.getState().addTx({ kind: 'expense', amount: 50, date: '2026-12-16', accountId: acc.id, paymentMethod: 'carte' } as any)
+    const cur = useStore.getState().data!
+    const restored = buildRestored(cur, snap, '2030-01-01T00:00:00.000Z')
+    expect(restored.transactions.find((t) => t.id === id)!.deleted).toBe(true)
+    // fusion avec la copie distante (= état courant) : la restauration gagne
+    const merged = mergeData(cur, restored)
+    expect(merged.transactions.find((t) => t.id === id)!.deleted).toBe(true)
+    expect(merged.transactions.filter((t) => !t.deleted).length).toBe(snap.transactions.filter((t: any) => !t.deleted).length)
+  })
+  it('code : nouveau format salé et ancien format accepté', async () => {
+    const h = await hashPin('1234')
+    expect(h.startsWith('pbkdf2$')).toBe(true)
+    expect(await verifyPin('1234', h)).toBe(true)
+    expect(await verifyPin('0000', h)).toBe(false)
+    expect(h).not.toBe(await hashPin('1234'))
+    expect(await verifyPin('1234', await sha256('pecule:1234'))).toBe(true)
+  })
+})

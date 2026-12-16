@@ -12,7 +12,7 @@ import { nowIso, today, uid } from './utils'
 const KEY = 'pecule-data-v1'
 
 export type Toast = { id: string; text: string; tone?: 'success' | 'error' | 'info'; undo?: () => void }
-export type SyncState = 'local' | 'idle' | 'syncing' | 'error' | 'offline'
+export type SyncState = 'local' | 'idle' | 'syncing' | 'error' | 'offline' | 'conflict'
 
 type ItemOf<K extends CollectionKey> = AppData[K][number]
 
@@ -156,7 +156,9 @@ export const useStore = create<Store>((set, get) => {
     },
 
     updateSettings(patch) {
-      mutate((d) => ({ ...d, settings: { ...d.settings, ...patch, updatedAt: nowIso() } }))
+      const t = nowIso()
+      const fu = Object.fromEntries(Object.keys(patch).map((k) => [k, t]))
+      mutate((d) => ({ ...d, settings: { ...d.settings, ...patch, updatedAt: t, fieldUpdatedAt: { ...(d.settings.fieldUpdatedAt ?? {}), ...fu } } }))
     },
 
     addTx(t) {
