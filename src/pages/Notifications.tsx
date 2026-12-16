@@ -23,6 +23,8 @@ export const NOTIF_LABELS: Record<NotificationType, { label: string; icon: strin
   advice: { label: 'Conseil personnalisé', icon: 'Sparkles' },
   iou_reminder: { label: 'Remboursement à venir', icon: 'HandCoins' },
   key_date: { label: 'Date clé', icon: 'CalendarDays' },
+  reconcile: { label: 'Pointage avec la banque', icon: 'ShieldCheck' },
+  wish_ready: { label: 'Liste d’envies', icon: 'Star' },
 }
 
 export default function Notifications() {

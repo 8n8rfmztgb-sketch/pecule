@@ -137,3 +137,9 @@ export function hashString(s: string) {
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
   return (h >>> 0).toString(36)
 }
+
+/** Date courte en fin de phrase, avec un seul point (« le 16 déc. » et non « le 16 déc.. ») */
+export function fmtDayEnd(s: DateStr) {
+  const t = fmtDate(s, 'day')
+  return t.endsWith('.') ? t : t + '.'
+}

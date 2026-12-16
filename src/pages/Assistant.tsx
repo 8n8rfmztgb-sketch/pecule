@@ -1,3 +1,4 @@
+import { AnnualCard, AssistantShortcuts, BriefingCard, SatisfactionCard } from '../components/AssistantCards'
 // Page Assistant : la mascotte au centre, entourée des cartes de tes dépenses du mois.
 // Touche une carte pour voir où est parti ton argent et fixer un plafond.
 import { AnimatePresence, motion, useMotionValue, useTransform, animate } from 'framer-motion'
@@ -110,7 +111,11 @@ export default function Assistant() {
               </motion.div>
             )}
 
+            <BriefingCard />
+            <SatisfactionCard />
+            <AnnualCard />
             <KeyDates />
+            <AssistantShortcuts />
 
             <div className="mt-6"><AssistantChat onGo={(to) => nav(to)} onThinking={setThinking} /></div>
           </motion.div>

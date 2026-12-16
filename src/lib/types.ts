@@ -70,6 +70,8 @@ export interface Transaction extends Entity {
   note?: string
   /** Achat marqué comme impulsif */
   impulse?: boolean
+  /** Ressenti quelques jours après l'achat */
+  satisfaction?: 'top' | 'bof' | 'regret'
   /** Dépense partagée : nombre de personnes (toi compris) et ta part */
   shared?: { participants: number; myShare: number }
   /** Remboursement rattaché à une dépense : diminue la dépense au lieu de compter comme un revenu */
@@ -186,6 +188,8 @@ export type NotificationType =
   | 'advice'
   | 'iou_reminder'
   | 'key_date'
+  | 'reconcile'
+  | 'wish_ready'
 
 export interface AppNotification extends Entity {
   /** Clé de déduplication : la même alerte n'est jamais envoyée deux fois */
@@ -218,6 +222,10 @@ export type Accent = 'indigo' | 'emeraude' | 'corail' | 'ambre' | 'ocean' | 'ros
 
 export interface Settings {
   updatedAt: string
+  /** Ton de l'assistant */
+  coachTone?: 'bienveillant' | 'pragmatique' | 'exigeant'
+  /** Dernier pointage des comptes avec la banque */
+  lastReconciledAt?: string
   /** Date de modification de chaque réglage, pour fusionner réglage par réglage */
   fieldUpdatedAt?: Record<string, string>
   firstName: string
@@ -268,6 +276,22 @@ export interface Iou extends Entity {
   txId?: ID
   /** Opération créée quand le remboursement a été encaissé (pour pouvoir l'annuler) */
   settledTxId?: ID
+  /** Nature de la somme attendue : une personne, un colis renvoyé, la santé, une caution… */
+  kind?: IouKind
+}
+
+export type IouKind = 'personne' | 'colis' | 'sante' | 'caution' | 'garantie' | 'commercant' | 'autre'
+
+/** Liste d'envies : un achat qu'on se laisse le temps de réfléchir */
+export interface Wish extends Entity {
+  name: string
+  price: number
+  url?: string
+  note?: string
+  /** Date à partir de laquelle l'assistant demande si on le veut toujours */
+  decideAfter: string
+  status: 'waiting' | 'bought' | 'dropped'
+  decidedAt?: string
 }
 
 export interface KeyDate {
@@ -295,6 +319,7 @@ export interface AppData {
   challenges: Challenge[]
   notifications: AppNotification[]
   ious: Iou[]
+  wishes: Wish[]
   settings: Settings
   /** Compte auquel appartiennent ces données (empêche de les mélanger avec un autre compte) */
   ownerId?: string

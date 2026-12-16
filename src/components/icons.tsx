@@ -7,6 +7,7 @@ import {
   Palette, PartyPopper, PawPrint, Pencil, PiggyBank, Plane, Plus, Radar, Receipt, RefreshCw, Repeat, Rocket, RotateCcw, Save, ScanSearch, Search, Send, Settings, Shield,
   ShieldCheck, ShoppingBag, ShoppingCart, SlidersHorizontal, Smartphone, Sparkles, Star, Sun, Target, Trash2, TrendingDown, TrendingUp, TriangleAlert, Trophy, Tv, Undo2, Upload,
   User, Utensils, Wallet, WalletCards, Wifi, WifiOff, X, Zap, Shirt, Baby, Bike, Book, Brush, Hammer, Heart, Pizza, Scissors, Ticket, Train, Wrench,
+  CloudLightning, ThumbsUp, ThumbsDown, Meh, Share2, PackageOpen, Stethoscope, ShieldQuestion, Scale, FileText,
   type LucideIcon, type LucideProps,
 } from 'lucide-react'
 
@@ -19,6 +20,7 @@ export const ICONS: Record<string, LucideIcon> = {
   Palette, PartyPopper, PawPrint, Pencil, PiggyBank, Plane, Plus, Radar, Receipt, RefreshCw, Repeat, Rocket, RotateCcw, Save, ScanSearch, Search, Send, Settings, Shield,
   ShieldCheck, ShoppingBag, ShoppingCart, SlidersHorizontal, Smartphone, Sparkles, Star, Sun, Target, Trash2, TrendingDown, TrendingUp, TriangleAlert, Trophy, Tv, Undo2, Upload,
   User, Utensils, Wallet, WalletCards, Wifi, WifiOff, X, Zap, Shirt, Baby, Bike, Book, Brush, Hammer, Heart, Pizza, Scissors, Ticket, Train, Wrench,
+  CloudLightning, ThumbsUp, ThumbsDown, Meh, Share2, PackageOpen, Stethoscope, ShieldQuestion, Scale, FileText,
 }
 
 /** Icônes proposées pour les catégories personnalisées */

@@ -19,7 +19,9 @@ export default function Menu() {
   const items: Array<[string, string, string, string, React.ReactNode?]> = [
     ['Bot', 'Assistant', 'Ton argent ce mois-ci, en un coup d’œil', '/assistant', alerts ? <Badge tone="warn">{alerts}</Badge> : null],
     ['Sparkles', 'Coach', 'Conseils, questions, bilans', '/coach'],
-    ['HandCoins', 'Remboursements', 'Qui te doit quoi', '/remboursements'],
+    ['HandCoins', 'Remboursements', 'Qui te doit quoi, argent à récupérer', '/remboursements'],
+    ['Star', 'Liste d’envies', 'Réfléchir avant d’acheter', '/envies'],
+    ['FileText', 'Bilans', 'Semaine et mois', '/bilans'],
     ['Gauge', 'Budgets', `${ov.statuses.length} budget(s) actifs`, '/budgets', over ? <Badge tone="warn">{over}</Badge> : null],
     ['ChartPie', 'Statistiques', 'Graphiques et analyses', '/stats'],
     ['HandCoins', 'Revenus', 'Allocations, salaire, revenus pro', '/revenus'],

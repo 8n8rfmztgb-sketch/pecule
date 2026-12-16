@@ -487,3 +487,48 @@ describe('lot 2 : protection des données', () => {
     expect(await verifyPin('1234', await sha256('pecule:1234'))).toBe(true)
   })
 })
+
+import { annualProvisions, canAfford, financialWeather, projection, todayAllowance } from '../src/lib/copilot'
+import { monthEnd } from '../src/lib/utils'
+describe('lot 3 : copilote', () => {
+  const ref = new Date().toISOString().slice(0, 10)
+  it('le disponible du jour baisse exactement de ce qu\'on dépense aujourd\'hui', () => {
+    const d = buildInitialData() as any
+    const before = todayAllowance(d, ref)
+    const acc = d.accounts.find((a: any) => !a.deleted && a.type === 'courant')
+    const cat = d.categories.find((c: any) => c.kind === 'expense' && !c.essential)
+    d.transactions.push({ id: 'x1', createdAt: ref + 'T12:00:00Z', updatedAt: ref + 'T12:00:00Z', kind: 'expense', amount: 12, date: ref, accountId: acc.id, categoryId: cat.id, paymentMethod: 'carte' })
+    const after = todayAllowance(d, ref)
+    expect(after.perDay).toBeCloseTo(before.perDay, 1)
+    expect(after.allowance).toBeCloseTo(before.allowance - 12, 1)
+  })
+  it('projection : part du solde actuel et couvre 60 jours', () => {
+    const d = buildInitialData() as any
+    const p = projection(d, ref, 60)
+    expect(p.series.length).toBe(61)
+    expect(p.series[0].date).toBe(ref)
+    // cohérente avec la « fin du mois » de l'accueil
+    const endPt = p.series.find((x) => x.date === monthEnd(ref))!
+    expect(endPt.value).toBeCloseTo(monthOverview(d, ref).forecastEnd, 0)
+  })
+  it('je peux me le permettre : petit achat oui, achat énorme attends', () => {
+    const d = buildInitialData() as any
+    expect(canAfford(d, 1, ref).verdict).not.toBe('attends')
+    const huge = canAfford(d, 1_000_000, ref)
+    expect(huge.verdict).toBe('attends')
+    expect(huge.from).toBeUndefined()
+  })
+  it('météo : 30 jours', () => {
+    expect(financialWeather(buildInitialData() as any, ref).days.length).toBe(30)
+  })
+  it('dépense annuelle répartie jusqu\'à son échéance', () => {
+    const d = buildInitialData() as any
+    const acc = d.accounts.find((a: any) => !a.deleted)
+    const r0 = '2026-03-10'
+    d.recurrings.push({ id: 'ct', createdAt: r0, updatedAt: r0, name: 'Contrôle technique', kind: 'expense', amount: 90, frequency: 'yearly', startDate: '2026-09-10', accountId: acc.id, active: true })
+    const a = annualProvisions(d, r0)
+    const ct = a.items.find((i) => i.recurring.id === 'ct')!
+    expect(ct.months).toBe(6)
+    expect(ct.monthly).toBe(15)
+  })
+})

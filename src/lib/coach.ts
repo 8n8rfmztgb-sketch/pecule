@@ -8,6 +8,7 @@ import {
   pendingOccurrences, proposeAllocation, spentByCategory, subscriptions, txInRange, unusualExpenses,
 } from './finance'
 import { roundUp } from './extras'
+import { projection, reliability, satisfactionCandidates, wishStats } from './copilot'
 import { addDays, addMonths, diffDays, fmt, fmtDate, monthKey, monthName, monthsBetween, normalize, pct, round2, shiftMonth, startOfWeek, sum, today } from './utils'
 
 export type Severity = 'success' | 'info' | 'warning' | 'danger'
@@ -137,6 +138,19 @@ export function generateInsights(data: AppData, ref: DateStr = today()): Insight
   if (nsd >= 3 && data.transactions.length > 0) out.push({ id: 'nsd-' + startOfWeek(ref), severity: 'success', icon: 'Leaf', title: `${nsd} journées sans dépense`, body: `Sur les 6 derniers jours, tu as tenu ${nsd} journées sans aucune dépense. Belle discipline !`, source: 'local' })
 
   const order: Record<Severity, number> = { danger: 0, warning: 1, info: 2, success: 3 }
+  // Copilote : découvert prévu, envies à décider, achats à noter, pointage
+  if (data.settings.onboarded) {
+    const proj = projection(data, ref, 60)
+    if (proj.firstNegative && !out.some((i) => i.id === 'fc-neg')) {
+      out.push({ id: `od-${proj.firstNegative.date}`, severity: 'danger', icon: 'CloudLightning', title: 'Découvert prévu', body: `Si rien ne change, ton solde passerait à découvert vers le ${fmtDate(proj.firstNegative.date, 'day')}. Regarde la météo financière sur l’accueil.`, action: { label: 'Voir', to: '/' }, source: 'local' })
+    }
+    const w = wishStats(data)
+    if (w.ready.length) out.push({ id: `wish-${w.ready.map((x) => x.id).join('')}`, severity: 'info', icon: 'Star', title: 'Ta liste d’envies attend', body: `${w.ready.length} envie${w.ready.length > 1 ? 's ont' : ' a'} fini son délai de réflexion. Toujours envie ?`, action: { label: 'Décider', to: '/envies' }, source: 'local' })
+    const sat = satisfactionCandidates(data, ref)
+    if (sat.length) out.push({ id: `sat-${sat[0].id}`, severity: 'info', icon: 'ThumbsUp', title: 'Content de tes achats ?', body: `${sat[0].description || 'Ton achat'} du ${fmtDate(sat[0].date, 'day')} : utile ou regretté ? Un geste suffit.`, action: { label: 'Répondre', to: '/assistant' }, source: 'local' })
+    const rel = reliability(data, ref)
+    if (rel.reconciledDaysAgo > 14 && data.transactions.some((t) => !t.deleted)) out.push({ id: `rec-${startOfWeek(ref)}`, severity: 'info', icon: 'ShieldCheck', title: 'Un petit pointage ?', body: 'Compare tes soldes avec ta banque (1 minute) : tes prévisions seront plus justes.', action: { label: 'Pointer', to: '/' }, source: 'local' })
+  }
   return out.sort((a, b) => order[a.severity] - order[b.severity])
 }
 

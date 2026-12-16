@@ -119,6 +119,10 @@ export default function SettingsPage() {
         <Toggle checked={!s.orb?.hidden} onChange={(v) => updateSettings({ orb: { ...s.orb, hidden: !v } })} label="Bulle de l’assistant" desc="Fais-la glisser pour la coller à gauche ou à droite" />
         {!s.orb?.hidden && <Toggle checked={(s.orb?.mode ?? 'auto') === 'auto'} onChange={(v) => updateSettings({ orb: { ...s.orb, mode: v ? 'auto' : 'always' } })} label="Assistant discret" desc="Il apparaît seulement quand il a une info, puis repart" />}
         {!s.orb?.hidden && (s.orb?.mode ?? 'auto') === 'auto' && <Toggle checked={s.orb?.tab !== false} onChange={(v) => updateSettings({ orb: { ...s.orb, tab: v } })} label="Languette au bord de l’écran" desc="Touche-la pour faire sortir l’assistant quand tu veux" />}
+        <div>
+          <p className="mb-1.5 text-[13.5px] font-semibold">Ton de l’assistant</p>
+          <Segmented value={s.coachTone ?? 'bienveillant'} onChange={(v) => updateSettings({ coachTone: v })} options={[{ value: 'bienveillant', label: 'Bienveillant' }, { value: 'pragmatique', label: 'Pragmatique' }, { value: 'exigeant', label: 'Exigeant' }]} />
+        </div>
         <Toggle checked={s.timeCost} onChange={(v) => updateSettings({ timeCost: v })} label="Coût en temps des achats impulsifs" desc="Ex. « ≈ 2 jours d’allocation » sur les achats plaisir" />
       </Card>
 

@@ -1,18 +1,16 @@
-// Fonction planifiée (toutes les heures) : calcule les alertes de chaque utilisateur
+// Fonction planifiée (4 fois par jour) : calcule les alertes de chaque utilisateur
 // avec le même moteur que l'application, puis envoie les notifications push.
 import type { Config } from '@netlify/functions'
-import { admin, localNow, sendTo, type SubRow } from './_shared/server'
+import { admin, env, localNow, sendTo, type SubRow } from './_shared/server'
 import { computeAlerts } from '../../src/lib/alerts'
 import { migrate } from '../../src/lib/merge'
 
 const MAX_PER_RUN = 3
 
-// Tant que la planification est désactivée, la fonction refuse tout appel :
-// sinon n'importe qui pourrait la déclencher par son adresse web.
-const ENABLED = false
-
+// Une fonction planifiée ne peut pas être appelée par son adresse web en production.
+// Sans les clés des notifications (VAPID), elle s'arrête tout de suite : presque aucun crédit consommé.
 export default async () => {
-  if (!ENABLED) return new Response('Not found', { status: 404 })
+  if (!env('VAPID_PRIVATE_KEY', false) || !env('VAPID_PUBLIC_KEY', false)) return new Response('Notifications non configurées', { status: 200 })
   const db = admin()
   const { data: subs, error } = await db.from('push_subscriptions').select('id, user_id, endpoint, p256dh, auth, timezone')
   if (error) { console.error(error); return new Response('erreur', { status: 500 }) }
@@ -53,6 +51,5 @@ export default async () => {
   return new Response(JSON.stringify({ users: byUser.size, sent }), { headers: { 'Content-Type': 'application/json' } })
 }
 
-// Planification désactivée tant que les notifications push ne sont pas configurées
-// (clés VAPID absentes). Pour la réactiver : ENABLED = true et { schedule: '@hourly' }.
-export const config: Config = {}
+// 7 h, 12 h, 17 h et 20 h à Paris en hiver (heures UTC) : 4 passages par jour au lieu de 24, pour économiser les crédits
+export const config: Config = { schedule: '0 6,11,16,19 * * *' }

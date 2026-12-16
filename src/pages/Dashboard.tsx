@@ -6,6 +6,7 @@ import { alive, balanceSeries, balancesSummary, forecastSeries, healthScore, isL
 import { generateInsights } from '../lib/coach'
 import { addDays, capitalize, fmt, fmtDate, monthName, pct, relDay, today } from '../lib/utils'
 import { Icon } from '../components/icons'
+import { TodayCard } from '../components/Copilot'
 import { Amount, Badge, Button, Card, CatIcon, IconButton, Money, Pill, Progress, Ring, SectionTitle, Sheet, cx, haptic, stateColor, stateLabel } from '../components/ui'
 import { Area, AreaChart, ChartTooltip, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from '../components/charts'
 import { TxIcon, useOpenEdit, useTxLabel } from '../components/AddTransaction'
@@ -114,6 +115,7 @@ export default function Dashboard() {
         </div>
       </motion.div>
 
+      <TodayCard />
       <TightModeCard />
       <GettingStarted />
 

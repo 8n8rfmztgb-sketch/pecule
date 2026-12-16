@@ -3,10 +3,11 @@
 // Chaque alerte possède une clé unique : elle n'est jamais envoyée deux fois.
 
 import type { AppData, DateStr, NotificationType } from './types'
+import { projection, reliability, wishStats } from './copilot'
 import { generateInsights, monthlyReport, weeklyReport } from './coach'
 import { alive, balancesSummary, goalStats, monthOverview, pendingOccurrences, unusualExpenses } from './finance'
 import { iouSummary, keyDates, tightPlan } from './extras'
-import { addDays, diffDays, fmt, fmtDate, monthKey, parseDate, relDay, shiftMonth, startOfWeek } from './utils'
+import { addDays, diffDays, fmt, fmtDate, fmtDayEnd, monthKey, parseDate, relDay, shiftMonth, startOfWeek } from './utils'
 
 export interface Alert {
   key: string
@@ -44,7 +45,7 @@ export function computeAlerts(data: AppData, ctx: AlertContext): Alert[] {
       if (r.isSubscription && r.frequency !== 'monthly' && r.frequency !== 'weekly' && days <= Math.max(before, 7)) {
         push({ key: `sub:${r.id}:${o.date}`, type: 'subscription_renewal', title: `Renouvellement : ${r.name}`, body: `${r.name} sera renouvelé ${relDay(o.date, ref).toLowerCase()} pour ${fmt(o.amount)}. Toujours utile ? C'est le moment de résilier si besoin.`, url: '/abonnements' })
       } else if (days <= before) {
-        push({ key: `bill:${r.id}:${o.date}`, type: 'bill_upcoming', title: `Prélèvement ${relDay(o.date, ref).toLowerCase()}`, body: `${r.name} : ${fmt(o.amount)} le ${fmtDate(o.date, 'day')}.`, url: '/calendrier' })
+        push({ key: `bill:${r.id}:${o.date}`, type: 'bill_upcoming', title: `Prélèvement ${relDay(o.date, ref).toLowerCase()}`, body: `${r.name} : ${fmt(o.amount)} le ${fmtDayEnd(o.date)}`, url: '/calendrier' })
       }
     } else if (days <= 1) {
       push({ key: `inc:${r.id}:${o.date}`, type: 'income_expected', title: 'Revenu attendu', body: `${r.name} (${fmt(o.amount)}) est prévu ${relDay(o.date, ref).toLowerCase()}.`, url: '/' })
@@ -69,6 +70,22 @@ export function computeAlerts(data: AppData, ctx: AlertContext): Alert[] {
     push({ key: `lb:${startOfWeek(ref)}`, type: 'low_balance', title: 'Solde faible', body: `Ton solde disponible est de ${fmt(bal.liquid)} (seuil : ${fmt(p.lowBalanceThreshold)}).`, url: '/comptes' })
   }
 
+  // Découvert prévu dans les 60 jours (au plus une fois par semaine)
+  if (data.settings.onboarded && active) {
+    const proj = projection(data, ref, 60)
+    if (proj.firstNegative) push({ key: `od:${startOfWeek(ref)}`, type: 'low_balance', title: 'Découvert prévu', body: `Si rien ne change, ton solde passerait à découvert vers le ${fmtDate(proj.firstNegative.date, 'day')} (${fmt(proj.min.value)} au plus bas). Ouvre la météo financière pour voir pourquoi.`, url: '/' })
+  }
+
+  // Pointage avec la banque : rappel hebdomadaire s'il date de plus de 7 jours
+  if (data.settings.onboarded && active && reliability(data, ref).reconciledDaysAgo > 7 && parseDate(ref).getDay() === 0) {
+    push({ key: `rc:${ref}`, type: 'reconcile', title: 'Pointage de la semaine', body: 'Une minute pour comparer tes soldes avec ta banque : c’est la garantie que tes prévisions sont justes.', url: '/' })
+  }
+
+  // Liste d'envies : délai de réflexion terminé
+  for (const w of wishStats(data).ready) {
+    push({ key: `wish:${w.id}`, type: 'wish_ready', title: `Toujours envie de « ${w.name} » ?`, body: `Le délai de réflexion est passé. ${fmt(w.price)} : on décide ensemble ?`, url: '/envies' })
+  }
+
   // Dépenses inhabituelles des 2 derniers jours
   for (const u of unusualExpenses(data, ref, 2)) {
     push({ key: `ue:${u.tx.id}`, type: 'unusual_expense', title: 'Dépense inhabituelle', body: `${u.tx.description || 'Dépense'} : ${fmt(u.tx.amount)}${u.typical ? ` (habituellement ${fmt(u.typical)})` : ''}.`, url: '/transactions' })
@@ -77,7 +94,7 @@ export function computeAlerts(data: AppData, ctx: AlertContext): Alert[] {
   // Remboursements attendus ou dus
   const ious = iouSummary(data, ref)
   for (const i of [...ious.soon, ...ious.late]) {
-    push({ key: `iou:${i.id}:${i.dueDate}`, type: 'iou_reminder', title: i.direction === 'owed_to_me' ? `${i.person} te doit ${fmt(i.amount)}` : `Tu dois ${fmt(i.amount)} à ${i.person}`, body: i.dueDate! < ref ? `Échéance dépassée depuis le ${fmtDate(i.dueDate!, 'day')}.` : `À régler ${relDay(i.dueDate!, ref).toLowerCase()}.`, url: '/remboursements' })
+    push({ key: `iou:${i.id}:${i.dueDate}`, type: 'iou_reminder', title: i.direction === 'owed_to_me' ? `${i.person} te doit ${fmt(i.amount)}` : `Tu dois ${fmt(i.amount)} à ${i.person}`, body: i.dueDate! < ref ? `Échéance dépassée depuis le ${fmtDayEnd(i.dueDate!)}` : `À régler ${relDay(i.dueDate!, ref).toLowerCase()}.`, url: '/remboursements' })
   }
 
   // Dates clés dans les 7 jours

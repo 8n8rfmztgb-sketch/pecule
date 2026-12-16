@@ -53,6 +53,8 @@ export const defaultNotifPrefs = (): NotificationPrefs => ({
     advice: true,
     iou_reminder: true,
     key_date: true,
+    reconcile: true,
+    wish_ready: true,
   },
   quietStart: 22,
   quietEnd: 8,
@@ -169,6 +171,7 @@ export function buildExampleData(opts: SeedOptions = {}): AppData {
     challenges: [],
     notifications: [],
     ious: [],
+    wishes: [],
     settings,
   }
 }
@@ -207,12 +210,12 @@ export function buildInitialData(opts: StartOptions = {}): AppData {
   }
   const settings = defaultSettings()
   settings.firstName = opts.firstName ?? ''
-  return { version: DATA_VERSION, accounts, categories, transactions: [], recurrings, budgets: [], goals: [], challenges: [], notifications: [], ious: [], settings }
+  return { version: DATA_VERSION, accounts, categories, transactions: [], recurrings, budgets: [], goals: [], challenges: [], notifications: [], ious: [], wishes: [], settings }
 }
 
 export const emptyData = (): AppData => ({
   version: DATA_VERSION,
-  accounts: [], categories: [], transactions: [], recurrings: [], budgets: [], goals: [], challenges: [], notifications: [], ious: [],
+  accounts: [], categories: [], transactions: [], recurrings: [], budgets: [], goals: [], challenges: [], notifications: [], ious: [], wishes: [],
   settings: defaultSettings(),
 })
 

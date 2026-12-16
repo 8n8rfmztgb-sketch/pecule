@@ -7,6 +7,7 @@ import { iousForTx, settleIou, sharedPlan, splitAmounts, unsettleIou, type Share
 import { addDays, fmt, fmtDate, round2, today } from '../lib/utils'
 import { Icon } from './icons'
 import { Money, Toggle, cx, haptic, useConfirm } from './ui'
+import { shareReminder } from '../lib/remind'
 import type { Dispatch, SetStateAction } from 'react'
 
 export function SharedEditor({ amount, on, setOn, participants, setParticipants, names, setNames }: {
@@ -101,9 +102,10 @@ export function SharedManage({ tx, amount, people, setPeople }: { tx: Transactio
             <input className="field min-w-0 flex-1 !py-1.5 text-[14px]" value={p.name} maxLength={30} placeholder={`Prénom ${i + 1}`} aria-label={`Prénom de la personne ${i + 1}`} onChange={(e) => set(i, { name: e.target.value })} />
             <Money value={plan.amounts[i]} className={cx('w-16 shrink-0 text-right text-[13.5px] font-semibold', !p.settled && 'text-bad')} />
             {p.settled ? (
-              <button type="button" onClick={() => reopen(i)} aria-label={`${p.name || 'Cette personne'} a payé. Toucher pour annuler`} className="press w-[74px] shrink-0 rounded-full py-1 text-[12px] font-medium text-good ring-1 ring-good/30">Reçu ↺</button>
+              <button type="button" onClick={() => reopen(i)} aria-label={`${p.name || 'Cette personne'} a payé. Toucher pour annuler`} className="press w-[104px] shrink-0 rounded-full py-1 text-[12px] font-medium text-good ring-1 ring-good/30">Reçu ↺</button>
             ) : (
-              <div className="flex w-[74px] shrink-0 items-center justify-end gap-1">
+              <div className="flex w-[104px] shrink-0 items-center justify-end gap-1">
+                {p.iouId && <button type="button" aria-label={`Relancer ${p.name || 'cette personne'}`} onClick={() => { const iou = iousForTx(data, tx.id).find((x) => x.id === p.iouId); if (iou) void shareReminder({ ...iou, person: p.name.trim() || iou.person, amount: plan.amounts[i], note: tx.description || iou.note }).then((r) => r === 'copied' && toast('Message de relance copié')) }} className="press grid h-7 w-7 place-items-center rounded-full text-muted ring-1 ring-line"><Icon name="Share2" size={13} /></button>}
                 {p.iouId && <button type="button" onClick={() => settle(i)} className="press rounded-full bg-good px-2 py-1 text-[12px] font-semibold text-white">Reçu</button>}
                 <button type="button" aria-label={`Retirer ${p.name || 'cette personne'}`} onClick={() => del(i)} className="press grid h-7 w-7 place-items-center rounded-full text-muted ring-1 ring-line"><Icon name="X" size={13} /></button>
               </div>

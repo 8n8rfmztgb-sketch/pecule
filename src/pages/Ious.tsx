@@ -8,6 +8,7 @@ import { settleIou, unsettleIou } from '../lib/shared'
 import { fmt, fmtDate, parseAmount, relDay, today } from '../lib/utils'
 import { Badge, Button, Card, Empty, Field, IconButton, Money, Page, SectionTitle, Segmented, Sheet, Toggle, cx, useConfirm } from '../components/ui'
 import { Icon } from '../components/icons'
+import { IOU_KINDS, iouKind, shareReminder } from '../lib/remind'
 
 export default function Ious() {
   const data = useData()
@@ -37,7 +38,7 @@ export default function Ious() {
             return (
               <Card key={i.id} onClick={() => setEdit(i)} className="!p-3.5">
                 <div className="flex items-center gap-3">
-                  <span className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full text-[15px] font-bold', i.direction === 'owed_to_me' ? 'bg-good/15 text-good' : 'bg-warn/15 text-warn')}>{i.person.slice(0, 1).toUpperCase()}</span>
+                  <span className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full text-[15px] font-bold', i.direction === 'owed_to_me' ? 'bg-good/15 text-good' : 'bg-warn/15 text-warn')}>{(i.kind ?? 'personne') === 'personne' ? i.person.slice(0, 1).toUpperCase() : <Icon name={iouKind(i).icon} size={17} />}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-semibold">{i.direction === 'owed_to_me' ? `${i.person} te doit` : `Tu dois à ${i.person}`}</p>
                     <p className="truncate text-[12.5px] text-muted">{i.note || 'Sans motif'} · {fmtDate(i.date, 'day')}{i.dueDate ? ` · échéance ${relDay(i.dueDate, t).toLowerCase()}` : ''}</p>
@@ -98,13 +99,23 @@ function IouSheet({ value, onClose }: { value: Partial<Iou> | null; onClose: () 
       {node}
       <div className="space-y-4 py-2">
         <Segmented value={f.direction ?? 'owed_to_me'} onChange={(v) => setF({ ...f, direction: v })} options={[{ value: 'owed_to_me', label: 'On me doit' }, { value: 'i_owe', label: 'Je dois' }]} />
-        <Field label="Personne"><input className="field" value={f.person ?? ''} maxLength={40} placeholder="Prénom" onChange={(e) => setF({ ...f, person: e.target.value })} /></Field>
+        {(f.direction ?? 'owed_to_me') === 'owed_to_me' && !f.txId && (
+          <Field label="C’est quoi ?">
+            <select className="field" value={f.kind ?? 'personne'} onChange={(e) => setF({ ...f, kind: e.target.value as Iou['kind'] })}>
+              {IOU_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            </select>
+          </Field>
+        )}
+        <Field label={iouKind(f).who}><input className="field" value={f.person ?? ''} maxLength={40} placeholder={iouKind(f).who} onChange={(e) => setF({ ...f, person: e.target.value })} /></Field>
         <Field label="Montant"><div className="relative"><input className="field num pr-9" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted">€</span></div></Field>
         <Field label="Motif (facultatif)"><input className="field" value={f.note ?? ''} maxLength={80} placeholder="Ex. place de concert" onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Date"><input type="date" className="field" value={f.date ?? today()} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
           <Field label="À rendre avant le"><input type="date" className="field" value={f.dueDate ?? ''} onChange={(e) => setF({ ...f, dueDate: e.target.value || undefined })} /></Field>
         </div>
+        {f.id && (f.direction ?? 'owed_to_me') === 'owed_to_me' && (
+          <Button variant="secondary" className="w-full" icon="Share2" onClick={async () => { const r = await shareReminder({ ...(f as Iou), amount: amt }); if (r === 'copied') toast('Message de relance copié') }}>Relancer</Button>
+        )}
         {f.id && <Toggle checked={record} onChange={setRecord} label="Enregistrer l’opération au règlement" desc={f.direction === 'owed_to_me' ? (f.txId ? 'Diminue la dépense partagée d’origine (pas un revenu)' : 'Ajoute un revenu « Remboursement » sur ton compte courant') : 'Ajoute une dépense sur ton compte courant'} />}
         <p className="flex gap-2 text-[12px] text-faint"><Icon name="Bell" size={14} className="mt-0.5 shrink-0" />Je te préviens 3 jours avant l’échéance, puis si elle est dépassée.</p>
       </div>
