@@ -1,3 +1,4 @@
+import { cleanupReceipts } from './lib/receipts'
 import { AnimatePresence, motion } from 'framer-motion'
 import { lazy, Suspense, useEffect } from 'react'
 import { Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -58,9 +59,11 @@ export default function App() {
     if (!data?.settings.onboarded) return
     startSync()
     startLocalAlerts()
+    // Nettoyage des photos de justificatifs orphelines, après la première synchronisation
+    const cleanup = setTimeout(() => { const d = useStore.getState().data; if (d) void cleanupReceipts(d) }, 10000)
     const onVis = () => { if (document.visibilityState === 'visible') useStore.getState().runAutoPost() }
     document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
+    return () => { clearTimeout(cleanup); document.removeEventListener('visibilitychange', onVis) }
   }, [data?.settings.onboarded])
 
   // Paliers d'épargne fêtés par la mascotte

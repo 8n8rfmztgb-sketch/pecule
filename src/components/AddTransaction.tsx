@@ -5,7 +5,7 @@ import type { Transaction, TxKind } from '../lib/types'
 import { alive, budgetStatus, goalSaved } from '../lib/finance'
 import { PAYMENT_METHODS } from '../lib/defaults'
 import { addDays, fmt, parseAmount, today } from '../lib/utils'
-import { compressImage, loadReceiptUrl, saveReceipt } from '../lib/receipts'
+import { compressImage, deleteReceipt, loadReceiptUrl, saveReceipt } from '../lib/receipts'
 import { Icon } from './icons'
 import { AdvisorBubble } from './AssistantOrb'
 import { transferAdvice } from '../lib/advisor'
@@ -109,6 +109,8 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
     const goalBefore = goalId ? data.goals.find((g) => g.id === goalId) : undefined
     const before = goalBefore ? goalSaved(data, goalBefore) : 0
     const id = upsert('transactions', tx as any)
+    // Photo retirée ou remplacée : l'ancienne est supprimée de l'appareil et du cloud
+    if (edit?.receiptId && edit.receiptId !== receiptId) void deleteReceipt(edit.receiptId)
     // Remboursement saisi à la main : la personne choisie passe en « Reçu », liée à cette opération
     if (!edit && kind === 'income' && refundTx && payer) {
       const iou = useStore.getState().data!.ious.find((i) => i.id === payer && !i.settledAt)

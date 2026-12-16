@@ -417,3 +417,33 @@ describe('supprimer un remboursement annule le « Reçu »', () => {
     expect(useStore.getState().data!.ious.find((i) => i.id === dorian.id)!.settledAt).toBeUndefined()
   })
 })
+
+import { autoPostId, netExpense, unusualExpenses } from '../src/lib/finance'
+describe('lot 1 : prélèvements automatiques', () => {
+  it('un prélèvement automatique supprimé ne revient pas', () => {
+    useStore.setState({ data: buildInitialData() as any })
+    const st = useStore.getState()
+    const acc = st.data!.accounts.find((a) => !a.deleted)!
+    const ref = new Date().toISOString().slice(0, 10)
+    st.upsert('recurrings', { name: 'Abonnement', kind: 'expense', amount: 10, frequency: 'monthly', startDate: ref, accountId: acc.id, autoPost: true, active: true } as any)
+    useStore.getState().runAutoPost()
+    const r = useStore.getState().data!.recurrings.find((x) => x.name === 'Abonnement')!
+    const tx = useStore.getState().data!.transactions.find((t) => t.id === autoPostId(r.id, ref))!
+    expect(tx).toBeTruthy()
+    useStore.getState().remove('transactions', tx.id)
+    expect(useStore.getState().runAutoPost()).toBe(0)
+    expect(dueAutoPosts(useStore.getState().data!, ref).length).toBe(0)
+    // deux appareils : même identifiant, donc une seule ligne après fusion
+    expect(useStore.getState().data!.transactions.filter((t) => t.recurringId === r.id).length).toBe(1)
+  })
+  it('montant net d\'une dépense partagée', () => {
+    useStore.setState({ data: buildInitialData() as any })
+    const st = useStore.getState()
+    const acc = st.data!.accounts.find((a) => !a.deleted)!
+    const id = st.addTx({ kind: 'expense', amount: 76, date: '2026-12-15', accountId: acc.id, description: 'Padel', paymentMethod: 'carte' } as any)
+    create2(useStore.getState().data!.transactions.find((t) => t.id === id)!, 4, ['A', 'B', 'C'], 'Padel')
+    for (const i of ious2(useStore.getState().data!, id)) settle2(useStore.getState().data!, i)
+    expect(netExpense(useStore.getState().data!, useStore.getState().data!.transactions.find((t) => t.id === id)!)).toBe(19)
+    expect(unusualExpenses(useStore.getState().data!, '2026-12-16').some((u) => u.tx.id === id)).toBe(false)
+  })
+})

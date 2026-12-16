@@ -4,7 +4,7 @@ import type { AppData, DateStr, Transaction } from './types'
 import {
   activeRecurrings, allBudgetStatus, spendValue, alive, balancesSummary, essentialMonthlySpend, expensesOf, goalStats, incomeOf,
   monthOverview, monthTx, monthlyPlan, netSavings, noSpendDays, pendingOccurrences, plannedMonthlyIncome, spentByCategory,
-  subscriptions, txInRange,
+  subscriptions, txInRange, netExpense,
 } from './finance'
 import {
   addDays, addMonths, daysInMonth, diffDays, fmt, fmtDate, monthEnd, monthKey, monthName, parseDate, round2, shiftMonth, sum, today,
@@ -131,7 +131,7 @@ export function yearWrapped(data: AppData, year: number, ref: DateStr = today())
   const firstDay = per[0] ? per[0].mk + '-01' : end
   const nsd = noSpendDays(data, firstDay, end).length
   const goalsDone = alive(data.goals).filter((g) => (g.achievedAt ?? '').startsWith(String(year)))
-  const biggest = [...all].filter((t) => t.kind === 'expense').sort((x, y) => y.amount - x.amount)[0]
+  const biggest = [...all].filter((t) => t.kind === 'expense').map((t) => ({ ...t, amount: netExpense(data, t) })).sort((x, y) => y.amount - x.amount)[0]
   const merchants = new Map<string, number>()
   for (const t of all) if (t.kind === 'expense' && t.description && !t.recurringId) merchants.set(t.description, (merchants.get(t.description) ?? 0) + 1)
   const fav = [...merchants.entries()].sort((x, y) => y[1] - x[1])[0]

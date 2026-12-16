@@ -4,7 +4,8 @@ import type { AppData, AppNotification, CollectionKey, Entity, Recurring, Settin
 import { buildInitialData, type StartOptions } from './defaults'
 import { compact, migrate } from './merge'
 import { iouSettledBy } from './iouLink'
-import { dueAutoPosts, transactionFromOccurrence } from './finance'
+import { wipeLocalReceipts } from './receipts'
+import { autoPostId, dueAutoPosts, transactionFromOccurrence } from './finance'
 import type { Alert } from './alerts'
 import { nowIso, today, uid } from './utils'
 
@@ -177,7 +178,7 @@ export const useStore = create<Store>((set, get) => {
       if (!due.length) return 0
       mutate((cur) => ({
         ...cur,
-        transactions: [...cur.transactions, ...due.map((p) => stamp(transactionFromOccurrence(p.recurring, p.date) as any) as Transaction)],
+        transactions: [...cur.transactions, ...due.filter((p) => !cur.transactions.some((t) => t.id === autoPostId(p.recurring.id, p.date))).map((p) => stamp({ ...transactionFromOccurrence(p.recurring, p.date), id: autoPostId(p.recurring.id, p.date) } as any) as Transaction)],
       }))
       return due.length
     },
@@ -214,6 +215,7 @@ export const useStore = create<Store>((set, get) => {
     setSync(s, email) { set({ sync: s, ...(email !== undefined ? { userEmail: email } : {}), ...(s === 'idle' ? { lastSync: nowIso() } : {}) }) },
     async wipeLocal() {
       await idbDel(KEY).catch(() => {})
+      await wipeLocalReceipts()
       try { localStorage.removeItem(KEY) } catch { /* */ }
       set({ data: null })
     },

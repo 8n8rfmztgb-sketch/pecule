@@ -1,5 +1,5 @@
 import type { AppData, Challenge, DateStr } from './types'
-import { alive, goalStats, healthScore, monthOverview, netSavings, noSpendDays, noSpendStreak, txInRange, allBudgetStatus } from './finance'
+import { alive, goalStats, healthScore, isReimbursement, monthOverview, netSavings, noSpendDays, noSpendStreak, spendValue, txInRange, allBudgetStatus } from './finance'
 import { addDays, diffDays, monthKey, shiftMonth, startOfWeek, sum, today } from './utils'
 
 export interface ChallengeProgress { value: number; target: number; pct: number; status: 'active' | 'done' | 'failed'; label: string }
@@ -26,7 +26,7 @@ export function challengeProgress(data: AppData, c: Challenge, ref: DateStr = to
       break
     }
     case 'category_pause': {
-      value = sum(txs.filter((t) => t.kind === 'expense' && t.categoryId === c.categoryId).map((t) => t.amount))
+      value = sum(txs.filter((t) => (t.kind === 'expense' || isReimbursement(t)) && t.categoryId === c.categoryId).map(spendValue))
       status = value > 0 ? 'failed' : over ? 'done' : 'active'
       const total = diffDays(c.startDate, c.endDate) + 1
       const elapsed = Math.min(total, diffDays(c.startDate, ref) + 1)
@@ -40,7 +40,7 @@ export function challengeProgress(data: AppData, c: Challenge, ref: DateStr = to
       break
     }
     case 'spend_cap': {
-      value = sum(txs.filter((t) => t.kind === 'expense' && !t.recurringId && (!c.categoryId || t.categoryId === c.categoryId)).map((t) => t.amount))
+      value = Math.max(0, sum(txs.filter((t) => (t.kind === 'expense' || isReimbursement(t)) && !t.recurringId && (!c.categoryId || t.categoryId === c.categoryId)).map(spendValue)))
       status = value > c.target ? 'failed' : over ? 'done' : 'active'
       label = `${Math.round(value)} / ${c.target} € dépensés`
       return { value, target: c.target, pct: Math.min(1, value / c.target), status, label }

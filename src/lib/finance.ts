@@ -100,8 +100,15 @@ export function transactionFromOccurrence(r: Recurring, date: DateStr, amount = 
 /** Échéances à enregistrer automatiquement (prélèvements passés non saisis) */
 export function dueAutoPosts(data: AppData, ref: DateStr = today()) {
   const from = addDays(ref, -62)
-  return pendingOccurrences(data, from, ref, ref).filter((p) => p.recurring.autoPost)
+  // Une échéance déjà enregistrée automatiquement puis supprimée (même identifiant) n'est pas recréée
+  // (y compris les anciennes saisies automatiques, retrouvées par prélèvement et date)
+  const known = new Set(data.transactions.map((t) => t.id))
+  const removed = new Set(data.transactions.filter((t) => t.deleted && t.recurringId && t.occurrence).map((t) => `${t.recurringId}|${t.occurrence}`))
+  return pendingOccurrences(data, from, ref, ref).filter((p) => p.recurring.autoPost && !known.has(autoPostId(p.recurring.id, p.date)) && !removed.has(`${p.recurring.id}|${p.date}`))
 }
+
+/** Identifiant fixe d'un prélèvement enregistré automatiquement : deux appareils créent la même ligne, pas un doublon */
+export const autoPostId = (recurringId: string, date: DateStr) => `auto-${recurringId}-${date}`
 
 // ============================================================
 // Comptes et soldes
@@ -242,6 +249,12 @@ export function spentByCategory(txs: Transaction[]) {
 }
 
 /** Montant remboursé sur une dépense partagée */
+/** Ce qu'une dépense coûte vraiment : son montant moins les remboursements reçus (dépense partagée) */
+export function netExpense(data: AppData, t: Transaction) {
+  if (t.kind !== 'expense') return 0
+  return round2(Math.max(0, t.amount - reimbursedFor(data, t.id)))
+}
+
 export function reimbursedFor(data: AppData, txId: string) {
   return sum(data.transactions.filter((t) => !t.deleted && t.reimbursesTxId === txId).map((t) => t.amount))
 }
@@ -533,19 +546,20 @@ export function unusualExpenses(data: AppData, ref: DateStr = today(), days = 7)
   const factor = data.settings.notif.unusualFactor || 2.5
   const recentFrom = addDays(ref, -days + 1)
   const histFrom = addDays(ref, -120)
-  const exp = data.transactions.filter((t) => !t.deleted && t.kind === 'expense' && !t.recurringId)
+  // Montant net : une dépense partagée compte pour la part réellement payée
+  const exp = data.transactions.filter((t) => !t.deleted && t.kind === 'expense' && !t.recurringId).map((t) => ({ t, net: t.shared ? Math.min(netExpense(data, t), t.shared.myShare || t.amount) : netExpense(data, t) }))
   const out: Array<{ tx: Transaction; typical: number; ratio: number }> = []
-  for (const t of exp) {
+  for (const { t, net } of exp) {
     if (t.date < recentFrom || t.date > ref) continue
-    const hist = exp.filter((h) => h.id !== t.id && h.categoryId === t.categoryId && h.date >= histFrom && h.date <= ref).map((h) => h.amount)
+    const hist = exp.filter((h) => h.t.id !== t.id && h.t.categoryId === t.categoryId && h.t.date >= histFrom && h.t.date <= ref).map((h) => h.net)
     if (hist.length >= 4) {
       const med = median(hist)
-      if (med > 0 && t.amount >= med * factor && t.amount - med >= 20) out.push({ tx: t, typical: round2(med), ratio: t.amount / med })
-    } else if (t.amount >= 200) {
+      if (med > 0 && net >= med * factor && net - med >= 20) out.push({ tx: t, typical: round2(med), ratio: net / med })
+    } else if (net >= 200) {
       out.push({ tx: t, typical: 0, ratio: 0 })
     }
   }
-  return out.sort((a, b) => b.tx.amount - a.tx.amount)
+  return out.sort((a, b) => b.ratio - a.ratio || b.tx.amount - a.tx.amount)
 }
 
 // ============================================================
