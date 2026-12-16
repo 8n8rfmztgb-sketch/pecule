@@ -138,6 +138,18 @@ export function generateInsights(data: AppData, ref: DateStr = today()): Insight
   if (nsd >= 3 && data.transactions.length > 0) out.push({ id: 'nsd-' + startOfWeek(ref), severity: 'success', icon: 'Leaf', title: `${nsd} journées sans dépense`, body: `Sur les 6 derniers jours, tu as tenu ${nsd} journées sans aucune dépense. Belle discipline !`, source: 'local' })
 
   const order: Record<Severity, number> = { danger: 0, warning: 1, info: 2, success: 3 }
+  // Règles personnelles (suggestions uniquement)
+  const rules = data.settings.rules ?? {}
+  if (rules.saveOnIncomePct && ov.incomeReceived > 0) {
+    const want = round2(ov.incomeReceived * rules.saveOnIncomePct / 100)
+    const left = round2(want - Math.max(0, ov.savedThisMonth))
+    if (left >= 5) out.push({ id: `rule-save-${ov.mk}`, severity: 'info', icon: 'PiggyBank', title: `Ta règle : ${rules.saveOnIncomePct} % de côté`, body: `Tes revenus du mois (${fmt(ov.incomeReceived)}) sont arrivés. Ta règle propose ${fmt(want)} d’épargne : il reste ${fmt(left)} à mettre de côté.`, action: { label: 'Épargner', to: '/epargne' }, source: 'local' })
+  }
+  if (rules.sundaySplit && new Date(ref + 'T12:00:00').getDay() === 0 && ov.dailyBudget > 0) {
+    const spare = round2(ov.dailyBudget * 0.3)
+    out.push({ id: `rule-sunday-${ref}`, severity: 'info', icon: 'Coins', title: 'Ta règle du dimanche', body: `Tu es dans les clous : tu pourrais mettre ${fmt(spare)} de côté aujourd’hui sans toucher à ton budget de la semaine.`, action: { label: 'Mettre de côté', to: '/epargne' }, source: 'local' })
+  }
+
   // Copilote : découvert prévu, envies à décider, achats à noter, pointage
   if (data.settings.onboarded) {
     const proj = projection(data, ref, 60)
@@ -316,6 +328,10 @@ export function answerLocally(q: string, data: AppData, ref: DateStr = today()):
 
 /** Résumé compact (sans données personnelles identifiantes) envoyé à l'IA facultative */
 export function financialSummaryForAI(data: AppData, ref: DateStr = today()) {
+  const share = data.settings.aiShare ?? { names: false, profile: false }
+  // Sans accord pour les noms, chaque libellé est remplacé par un nom générique
+  let n = 0
+  const nm = (label: string, generic: string) => (share.names ? label : `${generic} ${++n}`)
   const ov = monthOverview(data, ref)
   const plan = monthlyPlan(data)
   const bal = balancesSummary(data, ref)
@@ -327,7 +343,7 @@ export function financialSummaryForAI(data: AppData, ref: DateStr = today()) {
   })
   return {
     date: ref,
-    situation: { age: data.settings.age, logement: data.settings.livingSituation, projets: data.settings.projects },
+    situation: share.profile ? { age: data.settings.age, logement: data.settings.livingSituation, projets: data.settings.projects } : 'non partagée',
     plan_mensuel: plan,
     mois_en_cours: {
       revenus_recus: ov.incomeReceived, revenus_attendus: ov.incomeExpected, depenses: ov.expensesDone,
@@ -335,10 +351,10 @@ export function financialSummaryForAI(data: AppData, ref: DateStr = today()) {
       solde_fin_mois_prevu: ov.forecastEnd, epargne_du_mois: ov.savedThisMonth,
     },
     soldes: { disponible: bal.liquid, epargne: bal.savings, dettes: bal.debts, patrimoine_net: bal.netWorth },
-    budgets: ov.statuses.map((s) => ({ nom: s.label, budget: s.effective, depense: s.spent, etat: s.state })),
-    objectifs: alive(data.goals).filter((g) => !g.archived).map((g) => { const st = goalStats(data, g, ref); return { nom: g.name, cible: g.target, epargne: st.saved, date_cible: g.targetDate, mensuel: g.monthlyPlan } }),
-    revenus_recurrents: activeRecurrings(data, 'income').map((r) => ({ nom: r.name, montant: r.amount, fin: r.endDate })),
-    charges_fixes: activeRecurrings(data, 'expense').map((r) => ({ nom: r.name, montant: r.amount })),
+    budgets: ov.statuses.map((s) => ({ nom: nm(s.label, 'Budget'), budget: s.effective, depense: s.spent, etat: s.state })),
+    objectifs: alive(data.goals).filter((g) => !g.archived).map((g) => { const st = goalStats(data, g, ref); return { nom: nm(g.name, 'Objectif'), cible: g.target, epargne: st.saved, date_cible: g.targetDate, mensuel: g.monthlyPlan } }),
+    revenus_recurrents: activeRecurrings(data, 'income').map((r) => ({ nom: nm(r.name, 'Revenu'), montant: r.amount, fin: r.endDate })),
+    charges_fixes: activeRecurrings(data, 'expense').map((r) => ({ nom: nm(r.name, 'Charge'), montant: r.amount })),
     mois_precedents: prev,
     score: { valeur: h.score, criteres: h.parts.map((p) => ({ critere: p.label, note: `${p.score}/${p.max}` })) },
   }

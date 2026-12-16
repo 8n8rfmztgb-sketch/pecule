@@ -5,12 +5,13 @@ import type { Accent, AppData, AppStyle } from '../lib/types'
 import { migrate, validateBackup } from '../lib/merge'
 import { exportTransactionsCsv } from '../lib/csv'
 import { supabase } from '../lib/supabase'
-import { parseAmount, sha256, today } from '../lib/utils'
+import { fmt, parseAmount, sha256, today } from '../lib/utils'
 import { Icon } from '../components/icons'
 import { Button, Card, Field, Page, Range, Row, SectionTitle, Segmented, Sheet, Toggle, cx, useConfirm } from '../components/ui'
 import { PinPad } from '../components/LockScreen'
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, hashPin } from '../lib/lock'
 import { BackupsSheet } from '../components/Backups'
+import { enterDemo, exitDemo, isDemo } from '../lib/demo'
 import { buildRestored } from '../lib/backups'
 
 const ACCENTS: Array<{ v: Accent; l: string; c: [string, string] }> = [
@@ -146,12 +147,22 @@ export default function SettingsPage() {
         <Row icon="Bell" color="var(--accent)" title="Notifications" subtitle="Types, horaires, seuils" chevron onClick={() => nav('/notifications')} />
       </Card>
 
+      <SectionTitle>Mes règles</SectionTitle>
+      <Card className="space-y-3">
+        <p className="text-[12.5px] leading-snug text-muted">L’assistant te fait des propositions selon tes règles. Il ne fait jamais de virement à ta place.</p>
+        <Toggle checked={Boolean(s.rules?.saveOnIncomePct)} onChange={(v) => updateSettings({ rules: { ...s.rules, saveOnIncomePct: v ? 10 : undefined } })} label="Épargner une part de chaque revenu" desc="Quand ton revenu arrive, l’assistant te propose de mettre ce pourcentage de côté." />
+        {Boolean(s.rules?.saveOnIncomePct) && <Segmented value={String(s.rules?.saveOnIncomePct)} onChange={(v) => updateSettings({ rules: { ...s.rules, saveOnIncomePct: Number(v) } })} options={[{ value: '5', label: '5 %' }, { value: '10', label: '10 %' }, { value: '20', label: '20 %' }, { value: '30', label: '30 %' }]} />}
+        <Toggle checked={Boolean(s.rules?.sundaySplit)} onChange={(v) => updateSettings({ rules: { ...s.rules, sundaySplit: v } })} label="Le dimanche, mettre un peu de côté" desc="Si ta semaine est dans les clous, l’assistant te propose un petit montant à épargner." />
+        <Field label={`Alerte quand mon solde passe sous ${fmt(s.notif.lowBalanceThreshold, { decimals: false })}`}><Range min={0} max={1000} step={50} value={s.notif.lowBalanceThreshold} onChange={(v) => updateSettings({ notif: { ...s.notif, lowBalanceThreshold: v } })} /></Field>
+      </Card>
+
       <SectionTitle>Mes données</SectionTitle>
       <Card className="!py-1">
         <Row icon="History" color="#a78bfa" title="Sauvegardes automatiques" subtitle="Une par jour, 7 jours gardés · revenir en arrière" chevron onClick={() => setBackups(true)} />
         <Row icon="Download" color="var(--good)" title="Exporter une sauvegarde complète" subtitle="Fichier JSON, restaurable" onClick={exportJson} />
         <Row icon="Upload" color="#38bdf8" title="Restaurer une sauvegarde" onClick={() => fileRef.current?.click()} />
         <Row icon="FileUp" color="#fbbf24" title="Exporter les opérations (CSV)" subtitle="Compatible Excel / Numbers" onClick={() => download(`pecule-operations-${today()}.csv`, exportTransactionsCsv(data), 'text/csv;charset=utf-8')} />
+        <Row icon="Sparkles" color="#f472b6" title={isDemo() ? 'Quitter le mode démonstration' : 'Mode démonstration'} subtitle={isDemo() ? 'Retrouver tes vraies données' : 'Montrer l’app avec des données d’exemple, sans toucher aux tiennes'} onClick={async () => { if (isDemo()) { await exitDemo(); toast('Tes données sont de retour') } else { await enterDemo(); toast('Mode démonstration : rien n’est enregistré dans ton compte') } }} />
         <Row icon="Trash2" color="var(--bad)" title="Effacer les données de cet appareil" onClick={wipe} />
       </Card>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => restore(e.target.files?.[0])} />

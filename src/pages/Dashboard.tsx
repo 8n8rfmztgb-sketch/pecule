@@ -7,6 +7,7 @@ import { generateInsights } from '../lib/coach'
 import { addDays, capitalize, fmt, fmtDate, monthName, pct, relDay, today } from '../lib/utils'
 import { Icon } from '../components/icons'
 import { TodayCard } from '../components/Copilot'
+import { exitDemo, isDemo } from '../lib/demo'
 import { Amount, Badge, Button, Card, CatIcon, IconButton, Money, Pill, Progress, Ring, SectionTitle, Sheet, cx, haptic, stateColor, stateLabel } from '../components/ui'
 import { Area, AreaChart, ChartTooltip, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from '../components/charts'
 import { TxIcon, useOpenEdit, useTxLabel } from '../components/AddTransaction'
@@ -115,6 +116,13 @@ export default function Dashboard() {
         </div>
       </motion.div>
 
+      {isDemo() && (
+        <Card className="mt-3 flex items-center gap-3 !p-3.5 ring-1 ring-[#f472b6]/50">
+          <Icon name="Sparkles" size={18} className="shrink-0 text-[#f472b6]" />
+          <p className="min-w-0 flex-1 text-[13px] leading-snug"><b>Mode démonstration</b> : données d’exemple, rien n’est enregistré dans ton compte.</p>
+          <button onClick={async () => { await exitDemo(); toast('Tes données sont de retour') }} className="press shrink-0 rounded-full bg-surface-2 px-3 py-1.5 text-[12.5px] font-semibold">Quitter</button>
+        </Card>
+      )}
       <TodayCard />
       <TightModeCard />
       <GettingStarted />

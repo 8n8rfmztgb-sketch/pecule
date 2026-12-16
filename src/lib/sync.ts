@@ -25,6 +25,8 @@ export async function syncNow(): Promise<boolean> {
   if (running) { pendingAgain = true; return false }
   const user = await currentUserId()
   if (!user) { st.setSync('local'); return false }
+  // Mode démonstration : rien ne part dans le compte
+  try { if (localStorage.getItem('pecule-demo') === '1') return false } catch { /* */ }
   if (!navigator.onLine) { st.setSync('offline', user.email ?? ''); return false }
   // Données d'un autre compte sur cet appareil : on ne fusionne jamais, on demande
   const owner = useStore.getState().data!.ownerId

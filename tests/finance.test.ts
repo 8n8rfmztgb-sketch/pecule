@@ -579,3 +579,34 @@ describe('lot 4 : épargne et décisions', () => {
     expect(wealthProjection(d).points.length).toBe(5)
   })
 })
+
+import { migrate as migrate5 } from '../src/lib/merge'
+import { financialSummaryForAI, generateInsights as gen5 } from '../src/lib/coach'
+describe('lot 5 et compatibilité', () => {
+  it('d\'anciennes données (sans envies, scénarios ni propriétaire) se chargent sans perte', () => {
+    const old: any = buildInitialData()
+    delete old.wishes; delete old.scenarios; delete old.ownerId
+    const n = old.transactions.length
+    const m = migrate5(old)
+    expect(m.wishes).toEqual([])
+    expect(m.scenarios).toEqual([])
+    expect(m.transactions.length).toBe(n)
+  })
+  it('IA : sans accord, les noms et le profil ne partent pas', () => {
+    const d: any = buildInitialData()
+    const s = JSON.stringify(financialSummaryForAI(d))
+    for (const r of d.recurrings) expect(s.includes(`"${r.name}"`)).toBe(false)
+    expect(s.includes('non partagée')).toBe(true)
+    const withNames = JSON.stringify(financialSummaryForAI({ ...d, settings: { ...d.settings, aiShare: { names: true, profile: true } } }))
+    expect(withNames.includes(d.recurrings[0].name)).toBe(true)
+  })
+  it('règle : épargner 10 % d\'un revenu reçu', () => {
+    const d: any = buildInitialData()
+    const ref = new Date().toISOString().slice(0, 10)
+    const acc = d.accounts.find((a: any) => a.type === 'courant')
+    d.transactions.push({ id: 'sal', createdAt: ref + 'T08:00:00Z', updatedAt: ref + 'T08:00:00Z', kind: 'income', amount: 1000, date: ref, accountId: acc.id, categoryId: d.categories.find((c: any) => c.kind === 'income').id })
+    d.settings.rules = { saveOnIncomePct: 10 }
+    const ins = gen5(d, ref).find((i) => i.id.startsWith('rule-save'))
+    expect(ins).toBeTruthy()
+  })
+})

@@ -26,6 +26,7 @@ async function cloudUser() {
 
 /** Copie du jour (au plus une fois par jour, sauf si force) */
 export async function runDailyBackup(data: AppData, force = false) {
+  try { if (localStorage.getItem('pecule-demo') === '1') return } catch { /* */ }
   const day = dayOf()
   const key = prefix + day
   const existing = await idbGet(key).catch(() => undefined)

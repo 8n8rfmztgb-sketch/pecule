@@ -4,8 +4,9 @@ import { useStore } from '../lib/store'
 import type { Transaction, TxKind } from '../lib/types'
 import { alive, budgetStatus, goalSaved } from '../lib/finance'
 import { PAYMENT_METHODS } from '../lib/defaults'
-import { addDays, fmt, parseAmount, today } from '../lib/utils'
+import { addDays, fmt, parseAmount, round2, today } from '../lib/utils'
 import { compressImage, deleteReceipt, loadReceiptUrl, saveReceipt } from '../lib/receipts'
+import { CURRENCIES, CURRENCY_SYMBOL, lastCurrency, rateToEur, rememberCurrency } from '../lib/fx'
 import { Icon } from './icons'
 import { AdvisorBubble } from './AssistantOrb'
 import { transferAdvice } from '../lib/advisor'
@@ -33,7 +34,17 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
   const [confirm, confirmNode] = useConfirm()
   const src = { ...preset, ...edit }
   const [kind, setKind] = useState<TxKind>(edit?.kind ?? initialKind)
-  const [amountStr, setAmountStr] = useState(src.amount ? String(src.amount).replace('.', ',') : '')
+  const [amountStr, setAmountStr] = useState(src.currency && src.originalAmount ? String(src.originalAmount).replace('.', ',') : src.amount ? String(src.amount).replace('.', ',') : '')
+  // Devise étrangère : le montant saisi est converti en euros au taux du jour (modifiable)
+  const [currency, setCurrency] = useState<string>(src.currency ?? (edit ? 'EUR' : lastCurrency()))
+  const [rateStr, setRateStr] = useState(src.currency && src.originalAmount ? String(Math.round((src.amount ?? 0) / src.originalAmount * 10000) / 10000).replace('.', ',') : '')
+  const [rateInfo, setRateInfo] = useState<{ live: boolean; day: string } | null>(null)
+  useEffect(() => {
+    if (currency === 'EUR' || (edit?.currency === currency && rateStr)) return
+    let alive = true
+    void rateToEur(currency).then((r) => { if (!alive) return; if (r) { setRateStr(String(Math.round(r.rate * 10000) / 10000).replace('.', ',')); setRateInfo({ live: r.live, day: r.day }) } else setRateInfo(null) })
+    return () => { alive = false }
+  }, [currency]) // eslint-disable-line react-hooks/exhaustive-deps
   const accounts = alive(data.accounts).filter((a) => !a.archived)
   const liquid = accounts.filter((a) => a.type !== 'credit')
   const [accountId, setAccountId] = useState(src.accountId ?? liquid[0]?.id ?? '')
@@ -70,7 +81,9 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
     if (kind === 'income') setPayment('virement')
   }, [kind])
 
-  const amount = parseAmount(amountStr)
+  const typed = parseAmount(amountStr)
+  const fxRate = currency === 'EUR' ? 1 : parseAmount(rateStr)
+  const amount = currency === 'EUR' ? typed : round2(typed * fxRate)
   const cat = cats.find((c) => c.id === categoryId)
   const goals = alive(data.goals).filter((g) => !g.archived && !g.achievedAt)
 
@@ -85,6 +98,7 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
   }
 
   const submit = () => {
+    if (currency !== 'EUR' && !(fxRate > 0)) { setErr('Indique le taux de change'); haptic(30); return }
     if (!Number.isFinite(amount) || amount <= 0) { setErr('Saisis un montant supérieur à 0'); haptic(30); return }
     if (amount > 1_000_000) { setErr('Montant trop élevé'); return }
     const refundTx = kind === 'income' && isRefund && refundOf ? data.transactions.find((t) => t.id === refundOf) : undefined
@@ -95,6 +109,8 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
     const tx: Partial<Transaction> = {
       ...(edit ?? {}),
       kind, amount, date, accountId, description: description.trim(),
+      currency: currency !== 'EUR' && kind !== 'transfer' ? currency : undefined,
+      originalAmount: currency !== 'EUR' && kind !== 'transfer' ? round2(typed) : undefined,
       categoryId: kind === 'transfer' ? undefined : refundTx ? refundTx.categoryId : categoryId,
       subcategory: kind === 'transfer' ? undefined : refundTx ? refundTx.subcategory : subcategory,
       reimbursesTxId: refundTx?.id,
@@ -189,8 +205,17 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
             style={{ width: `${Math.min(9, Math.max(1, amountStr.length || 1)) * 0.62 + 0.2}em` }}
             className="num max-w-[72vw] bg-transparent text-center text-[52px] font-bold tracking-tight outline-none placeholder:text-faint"
           />
-          <span className="text-[30px] font-semibold text-muted">€</span>
+          <button type="button" aria-label={`Devise : ${currency}. Changer`} onClick={() => { const i = CURRENCIES.indexOf(currency as any); const next = CURRENCIES[(i + 1) % CURRENCIES.length]; setCurrency(next); rememberCurrency(next); haptic(5) }}
+            className={cx('press rounded-lg px-1 text-[30px] font-semibold', currency === 'EUR' ? 'text-muted' : 'text-accent')}>{CURRENCY_SYMBOL[currency] ?? currency}</button>
         </div>
+        {currency !== 'EUR' && kind !== 'transfer' && (
+          <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted">
+            <span>1 {currency} =</span>
+            <input className="num w-[70px] rounded-lg bg-surface-2 px-2 py-1 text-center text-[12.5px] font-semibold ring-1 ring-line" inputMode="decimal" aria-label="Taux de change" value={rateStr} onChange={(e) => setRateStr(e.target.value.replace(/[^0-9.,]/g, ''))} />
+            <span>€{Number.isFinite(amount) && amount > 0 ? ` · soit ${fmt(amount)}` : ''}</span>
+            {rateInfo && !rateInfo.live && <span className="text-warn">(dernier taux connu)</span>}
+          </div>
+        )}
         <AnimatePresence>
           {kind === 'expense' && data.settings.timeCost && Number.isFinite(amount) && amount > 0 && isCompulsiveCandidate(data, { kind, amount, categoryId, subcategory, impulse }) && timeCost(data, amount) && (
             <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-1 flex items-center gap-1.5 rounded-full bg-warn/12 px-3 py-1 text-[12.5px] font-semibold text-warn">
@@ -363,7 +388,8 @@ export function useTxLabel() {
       if (t.reimbursesTxId) return { title: t.description || 'Remboursement', sub: ['Remboursement', c?.name].filter(Boolean).join(' · ') }
       const due = t.kind === 'expense' ? owed.get(t.id) : undefined
       const sharedSub = due ? `${due.people} te doi${due.people > 1 ? 'vent' : 't'} ${fmt(due.amount)}` : t.shared ? 'Partagée · tout est remboursé' : null
-      return { title: t.description || t.subcategory || c?.name || 'Opération', sub: [c?.name, t.subcategory && t.description ? t.subcategory : null, t.recurringId ? 'Récurrent' : null, sharedSub].filter(Boolean).join(' · '), owed: due }
+      const fx = t.currency && t.originalAmount ? `${String(t.originalAmount).replace('.', ',')} ${t.currency}` : null
+      return { title: t.description || t.subcategory || c?.name || 'Opération', sub: [c?.name, t.subcategory && t.description ? t.subcategory : null, t.recurringId ? 'Récurrent' : null, fx, sharedSub].filter(Boolean).join(' · '), owed: due }
     }
   }, [data.categories, data.accounts, data.goals, data.ious])
 }

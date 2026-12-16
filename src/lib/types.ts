@@ -51,8 +51,11 @@ export type TxKind = 'expense' | 'income' | 'transfer'
 
 export interface Transaction extends Entity {
   kind: TxKind
-  /** Toujours positif */
+  /** Toujours positif, en euros */
   amount: number
+  /** Dépense ou revenu en devise étrangère : montant et devise d'origine (amount reste en euros) */
+  currency?: string
+  originalAmount?: number
   date: DateStr
   categoryId?: ID
   subcategory?: string
@@ -232,6 +235,10 @@ export interface Settings {
   coachTone?: 'bienveillant' | 'pragmatique' | 'exigeant'
   /** Dernier pointage des comptes avec la banque */
   lastReconciledAt?: string
+  /** Règles personnelles : de simples suggestions, jamais de virement automatique */
+  rules?: { saveOnIncomePct?: number; sundaySplit?: boolean }
+  /** Ce qui peut être envoyé à l'IA facultative */
+  aiShare?: { names: boolean; profile: boolean }
   /** Date de modification de chaque réglage, pour fusionner réglage par réglage */
   fieldUpdatedAt?: Record<string, string>
   firstName: string

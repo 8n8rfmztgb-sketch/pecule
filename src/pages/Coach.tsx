@@ -8,7 +8,7 @@ import { fmt, monthKey, shiftMonth, today, capitalize, monthName } from '../lib/
 import { monthJournal } from '../lib/extras'
 import { useNavigate as useNav2 } from 'react-router-dom'
 import { Icon } from '../components/icons'
-import { Badge, Card, Page, Pill, Segmented, cx } from '../components/ui'
+import { Badge, Button, Card, Page, Pill, Segmented, Sheet, Toggle, cx } from '../components/ui'
 
 const TONES: Record<Insight['severity'], { color: string; label: string }> = {
   danger: { color: 'var(--bad)', label: 'Alerte' },
@@ -79,6 +79,7 @@ function Chat() {
   const [msgs, setMsgs] = useState<Msg[]>(() => [{ role: 'assistant', text: `Salut${data.settings.firstName ? ' ' + data.settings.firstName : ''} ! Pose-moi une question sur tes finances : je réponds à partir de tes vraies données.`, source: 'local' }])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [consent, setConsent] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const aiAvailable = cloudConfigured && Boolean(user)
   const useAI = aiAvailable && data.settings.aiEnabled
@@ -111,15 +112,16 @@ function Chat() {
 
   return (
     <div className="flex flex-col">
+      <AiConsentSheet open={consent} onClose={() => setConsent(false)} />
       <Card className="mb-3 !p-3">
         <div className="flex items-center gap-3">
           <span className={cx('grid h-9 w-9 place-items-center rounded-xl', useAI ? 'grad-accent text-white' : 'bg-surface-2 text-accent')}><Icon name={useAI ? 'Sparkles' : 'Bot'} size={18} /></span>
           <div className="min-w-0 flex-1">
             <p className="text-[13.5px] font-semibold">{useAI ? 'IA avancée activée' : 'Coach local (gratuit, hors ligne)'}</p>
-            <p className="text-[12px] text-muted">{aiAvailable ? 'Seul un résumé chiffré anonyme est envoyé à l’IA.' : 'IA avancée facultative : nécessite un compte et une clé côté serveur.'}</p>
+            <p className="text-[12px] text-muted">{aiAvailable ? 'Seul un résumé chiffré est envoyé, jamais tes opérations. Tu choisis ce qui est partagé.' : 'IA avancée facultative : nécessite un compte et une clé côté serveur.'}</p>
           </div>
           {aiAvailable && (
-            <button onClick={() => updateSettings({ aiEnabled: !data.settings.aiEnabled })} className={cx('rounded-full px-3 py-1.5 text-[12px] font-semibold', useAI ? 'bg-surface-2' : 'grad-accent text-white')}>{useAI ? 'Local' : 'Activer'}</button>
+            <button onClick={() => (useAI ? updateSettings({ aiEnabled: false }) : setConsent(true))} className={cx('rounded-full px-3 py-1.5 text-[12px] font-semibold', useAI ? 'bg-surface-2' : 'grad-accent text-white')}>{useAI ? 'Local' : 'Activer'}</button>
           )}
         </div>
       </Card>
@@ -200,5 +202,29 @@ function Reports() {
       </button>
       <p className="px-2 text-center text-[12px] text-faint">Les bilans te sont aussi envoyés en notification (dimanche soir et le 1er du mois) si tu les as activés.</p>
     </div>
+  )
+}
+
+
+/** Consentement avant d'activer l'IA : ce qui part exactement, et ce que l'on choisit de partager */
+function AiConsentSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const data = useData()
+  const updateSettings = useStore((st) => st.updateSettings)
+  const [share, setShare] = useState(data.settings.aiShare ?? { names: false, profile: false })
+  const preview = useMemo(() => JSON.stringify(financialSummaryForAI({ ...data, settings: { ...data.settings, aiShare: share } }), null, 1), [data, share])
+  return (
+    <Sheet open={open} onClose={onClose} title="Activer l’IA avancée ?">
+      <div className="space-y-3 text-[13.5px] leading-relaxed">
+        <p className="text-muted">À chaque question, l’IA (Claude, d’Anthropic) reçoit un <b>résumé chiffré</b> de ta situation : totaux du mois, soldes, budgets, objectifs. <b>Jamais la liste de tes opérations</b>, ni tes justificatifs.</p>
+        <Toggle checked={share.names} onChange={(v) => setShare({ ...share, names: v })} label="Partager les noms" desc="Noms de tes charges, budgets et objectifs. Sinon : « Charge 1 », « Objectif 2 »…" />
+        <Toggle checked={share.profile} onChange={(v) => setShare({ ...share, profile: v })} label="Partager mon profil" desc="Âge, logement et projets, pour des conseils plus adaptés." />
+        <details className="rounded-2xl bg-surface-2 p-3 ring-1 ring-line">
+          <summary className="cursor-pointer font-semibold">Voir exactement ce qui sera envoyé</summary>
+          <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap text-[11px] leading-snug text-muted">{preview}</pre>
+        </details>
+        <p className="text-[12px] text-faint">Tu peux revenir au coach local à tout moment. Le coach local répond aussi sans IA, gratuitement.</p>
+        <Button className="w-full" icon="Sparkles" onClick={() => { updateSettings({ aiShare: share, aiEnabled: true }); onClose() }}>J’accepte et j’active</Button>
+      </div>
+    </Sheet>
   )
 }
