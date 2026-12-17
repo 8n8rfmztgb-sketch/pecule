@@ -97,7 +97,7 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
     let ok = false
     try { ok = localStorage.getItem('pecule-scan-ok') === '1' } catch { /* */ }
     if (!ok) {
-      ok = await confirm({ title: 'Scanner un ticket ?', text: 'La photo du ticket est envoyée à Gemini (Google) pour lire le total, la date et le magasin. Une copie reste sur ton téléphone comme justificatif. Vérifie toujours le montant proposé.', confirm: 'J’accepte' })
+      ok = await confirm({ title: 'Scanner un ticket ?', text: 'La photo du ticket est envoyée à Gemini (Google) uniquement pour lire le total, la date et le magasin. Google n’entraîne pas ses modèles dessus (offre payante) et peut la conserver un temps limité selon ses conditions. Une copie est gardée comme justificatif, comme tes autres photos (sur ton téléphone, et dans ton compte si tu es connecté). Rien n’est enregistré sans ta validation : vérifie toujours le montant proposé.', confirm: 'J’accepte' })
       if (!ok) return
       try { localStorage.setItem('pecule-scan-ok', '1') } catch { /* */ }
     }

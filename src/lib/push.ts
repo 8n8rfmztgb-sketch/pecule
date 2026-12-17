@@ -92,7 +92,7 @@ export async function signOutClean() {
 export async function sendTestPush() {
   const { authedFetch } = await import('./supabase')
   const r = await authedFetch('push-test', { method: 'POST' })
-  if (!r.ok) throw new Error(await r.text())
+  if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error || 'Échec de l’envoi du test')
 }
 
 /** Affiche une notification système locale (application ouverte ou en arrière-plan récent) */
@@ -115,7 +115,7 @@ export async function runLocalAlerts() {
   // Si le push serveur est actif, c'est lui qui envoie les notifications système (pas de doublon).
   for (const a of fresh.slice(0, 3)) {
     if (document.visibilityState === 'visible') st.toast(a.title, a.type === 'budget_over' || a.type === 'low_balance' ? 'error' : 'info')
-    else if (!subscribed) await showLocal(a.title, a.body, a.url, a.key)
+    else if (!subscribed) await (st.data.settings.notif.discreet ? showLocal('Pécule', 'Tu as une nouvelle alerte. Ouvre l’app pour la voir.', a.url, a.key) : showLocal(a.title, a.body, a.url, a.key))
   }
 }
 

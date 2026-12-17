@@ -1,0 +1,18 @@
+# Tests automatiques à chaque envoi de code : un bug est bloqué avant de coûter une mise en ligne.
+name: Tests
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build

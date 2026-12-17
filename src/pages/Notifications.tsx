@@ -92,7 +92,7 @@ function PushCard() {
       <div className="mt-3 flex flex-wrap gap-2">
         {status === 'default' && <Button size="sm" loading={busy} icon="BellRing" onClick={async () => { setBusy(true); try { const r = await enablePush(); setStatus(r); if (r === 'subscribed') toast('Notifications activées') } catch (e) { toast('Échec de l’activation', 'error') } finally { setBusy(false) } }}>Activer</Button>}
         {status === 'subscribed' && <>
-          <Button size="sm" variant="secondary" loading={busy} icon="Send" onClick={async () => { setBusy(true); try { await sendTestPush(); toast('Notification de test envoyée') } catch { toast('Échec de l’envoi du test', 'error') } finally { setBusy(false) } }}>Tester</Button>
+          <Button size="sm" variant="secondary" loading={busy} icon="Send" onClick={async () => { setBusy(true); try { await sendTestPush(); toast('Notification de test envoyée') } catch (e) { toast(e instanceof Error ? e.message : 'Échec de l’envoi du test', 'error') } finally { setBusy(false) } }}>Tester</Button>
           <Button size="sm" variant="secondary" icon="BellOff" onClick={async () => { await disablePush(); setStatus('default') }}>Désactiver</Button>
         </>}
         {status === 'needs-login' && <Button size="sm" icon="LogIn" onClick={() => nav('/cloud')}>Se connecter</Button>}
@@ -136,6 +136,7 @@ function NotifSettings({ open, onClose }: { open: boolean; onClose: () => void }
             </div>
           ))}
         </Card>
+        <Toggle checked={Boolean(p.discreet)} onChange={(v) => set({ discreet: v })} label="Notifications discrètes" desc="Sur l’écran verrouillé : « Tu as une nouvelle alerte », sans montant ni nom. Le détail reste dans l’app." />
         <Field label={`Heures calmes : de ${hour(p.quietStart)} à ${hour(p.quietEnd)}`} hint="Aucune notification pendant cette plage.">
           <div className="space-y-3 px-1 pt-1">
             <Range value={p.quietStart} min={18} max={23} onChange={(v) => set({ quietStart: v })} />

@@ -1,8 +1,7 @@
 // Lecture d'un ticket de caisse par Gemini (Google). Clé GEMINI_API_KEY côté serveur uniquement.
 // La photo est envoyée compressée, lue, puis oubliée : elle n'est pas stockée ici.
-import { admin, env, json, requireUser } from './_shared/server'
+import { env, json, requireUser, reserveAiCall } from './_shared/server'
 
-const DAILY_LIMIT = 40
 const realDate = (d: unknown) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d
 
 const PROMPT = `Tu lis la photo d'un ticket de caisse ou d'une facture (souvent française).
@@ -27,11 +26,8 @@ export default async (req: Request) => {
   const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(body?.mime) ? body.mime : 'image/jpeg'
   if (!image || image.length > 3_000_000 || !/^[A-Za-z0-9+/=]+$/.test(image)) return json({ error: 'Photo invalide ou trop lourde' }, 400)
 
-  const db = admin()
-  const day = new Date().toISOString().slice(0, 10)
-  const { data: usage } = await db.from('ai_usage').select('count').eq('user_id', user.id).eq('day', day).maybeSingle()
-  if ((usage?.count ?? 0) >= DAILY_LIMIT) return json({ error: 'Limite quotidienne atteinte' }, 429)
-  await db.from('ai_usage').upsert({ user_id: user.id, day, count: (usage?.count ?? 0) + 1 })
+  const quota = await reserveAiCall(user.id)
+  if (!quota.ok) return json({ error: quota.error }, quota.status)
 
   const ask = (model: string) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
@@ -54,6 +50,7 @@ export default async (req: Request) => {
   if (!parsed) return json({ error: 'Ticket illisible, essaie une photo plus nette.' }, 422)
   const total = Number(parsed.total)
   return json({
+    left: quota.left,
     total: Number.isFinite(total) && total > 0 && total < 100000 ? Math.round(total * 100) / 100 : null,
     currency: /^[A-Z]{3}$/.test(parsed.currency ?? '') ? parsed.currency : 'EUR',
     date: realDate(parsed.date) ? parsed.date : null,

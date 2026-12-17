@@ -1,9 +1,8 @@
 // Coach IA avancé FACULTATIF. La clé API reste sur le serveur, jamais dans le code :
 // GEMINI_API_KEY (Google, prioritaire) ou ANTHROPIC_API_KEY (Claude). AI_MODEL permet de changer de modèle.
 // Seul un résumé chiffré, sans nom ni libellé d'opération, est transmis au modèle.
-import { admin, env, json, requireUser } from './_shared/server'
+import { env, json, requireUser, reserveAiCall } from './_shared/server'
 
-const DAILY_LIMIT = 40
 
 const SYSTEM = `Tu es le coach financier intégré à l'application Pécule. Tu réponds en français, en tutoyant, de façon chaleureuse, concrète et non culpabilisante.
 Règles :
@@ -29,11 +28,8 @@ export default async (req: Request) => {
   const history = Array.isArray(body?.history) ? body.history.slice(-8) : []
 
   // Limitation quotidienne par utilisateur
-  const db = admin()
-  const day = new Date().toISOString().slice(0, 10)
-  const { data: usage } = await db.from('ai_usage').select('count').eq('user_id', user.id).eq('day', day).maybeSingle()
-  if ((usage?.count ?? 0) >= DAILY_LIMIT) return json({ error: 'Limite quotidienne atteinte' }, 429)
-  await db.from('ai_usage').upsert({ user_id: user.id, day, count: (usage?.count ?? 0) + 1 })
+  const quota = await reserveAiCall(user.id)
+  if (!quota.ok) return json({ error: quota.error }, quota.status)
 
   const messages = [
     ...history
@@ -77,5 +73,5 @@ export default async (req: Request) => {
     const out = await r.json()
     answer = (out.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n').trim()
   }
-  return json({ answer: answer || "Je n'ai pas pu formuler de réponse." })
+  return json({ answer: answer || "Je n'ai pas pu formuler de réponse.", left: quota.left })
 }

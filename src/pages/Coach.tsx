@@ -222,7 +222,7 @@ function AiConsentSheet({ open, onClose }: { open: boolean; onClose: () => void 
           <summary className="cursor-pointer font-semibold">Voir exactement ce qui sera envoyé</summary>
           <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap text-[11px] leading-snug text-muted">{preview}</pre>
         </details>
-        <p className="text-[12px] text-faint">Tu peux revenir au coach local à tout moment. Le coach local répond aussi sans IA, gratuitement.</p>
+        <p className="text-[12px] leading-relaxed text-faint">But : répondre à ta question, rien d’autre. Ta question et les messages précédents de la conversation partent aussi. Avec l’offre payante utilisée par Pécule, Google n’entraîne pas ses modèles sur ces données ; il peut les conserver un temps limité selon ses conditions. Pécule ne garde que le nombre de questions posées par jour, pas leur contenu. Tu peux revenir au coach local, gratuit et sans envoi, à tout moment.</p>
         <Button className="w-full" icon="Sparkles" onClick={() => { updateSettings({ aiShare: share, aiEnabled: true }); onClose() }}>J’accepte et j’active</Button>
       </div>
     </Sheet>

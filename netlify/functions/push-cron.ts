@@ -36,10 +36,17 @@ export default async () => {
         // Réserve la clé AVANT l'envoi : jamais de doublon même si deux exécutions se chevauchent
         const { error: insErr } = await db.from('notification_log').insert({ user_id: userId, key: a.key, type: a.type, title: a.title, body: a.body, url: a.url })
         if (insErr) continue
+        // Mode discret : rien de personnel sur l'écran verrouillé, le détail reste dans l'app
+        const discreet = Boolean((appData.settings.notif as any).discreet)
+        const payload = discreet ? { title: 'Pécule', body: 'Tu as une nouvelle alerte. Ouvre l’app pour la voir.', url: a.url, tag: a.key } : { title: a.title, body: a.body, url: a.url, tag: a.key }
+        let delivered = 0
         for (const s of list) {
-          const ok = await sendTo(s, { title: a.title, body: a.body, url: a.url, tag: a.key })
-          if (!ok) await db.from('push_subscriptions').delete().eq('id', s.id)
+          const r = await sendTo(s, payload)
+          if (r === 'ok') delivered++
+          else if (r === 'gone') await db.from('push_subscriptions').delete().eq('id', s.id)
         }
+        // Aucun appareil atteint : la clé est libérée pour réessayer à la prochaine exécution
+        if (!delivered) { await db.from('notification_log').delete().eq('user_id', userId).eq('key', a.key); continue }
         sent++
       }
     } catch (e) {

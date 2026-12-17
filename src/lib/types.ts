@@ -225,6 +225,8 @@ export interface NotificationPrefs {
   billDaysBefore: number
   budgetWarnPct: number
   lowBalanceThreshold: number
+  /** Notifications discrètes : aucun montant ni nom sur l'écran verrouillé */
+  discreet?: boolean
   unusualFactor: number
   weeklyReportDay: number // 0 = dimanche
   logReminderFrequency: 'daily' | 'every2days' | 'weekly' | 'off'
