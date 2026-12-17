@@ -120,7 +120,7 @@ export default function Dashboard() {
         <Card className="mt-3 flex items-center gap-3 !p-3.5 ring-1 ring-[#f472b6]/50">
           <Icon name="Sparkles" size={18} className="shrink-0 text-[#f472b6]" />
           <p className="min-w-0 flex-1 text-[13px] leading-snug"><b>Mode démonstration</b> : données d’exemple, rien n’est enregistré dans ton compte.</p>
-          <button onClick={async () => { await exitDemo(); toast('Tes données sont de retour') }} className="press shrink-0 rounded-full bg-surface-2 px-3 py-1.5 text-[12.5px] font-semibold">Quitter</button>
+          <button onClick={async () => { if (await exitDemo()) toast('Tes données sont de retour'); else { toast('Copie de tes données introuvable : ouvre Réglages pour quitter la démo', 'error'); nav('/reglages') } }} className="press shrink-0 rounded-full bg-surface-2 px-3 py-1.5 text-[12.5px] font-semibold">Quitter</button>
         </Card>
       )}
       <TodayCard />

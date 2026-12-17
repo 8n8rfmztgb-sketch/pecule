@@ -24,46 +24,80 @@ async function cloudUser() {
   return data.session?.user ?? null
 }
 
-/** Copie du jour (au plus une fois par jour, sauf si force) */
+const scopeOf = (d: AppData | null | undefined) => d?.ownerId ?? 'local'
+const keyOf = (scope: string, day: string) => `${prefix}${scope}:${day}`
+const KEY_RE = /^backup:([^:]+):(\d{4}-\d{2}-\d{2})$/
+const STATUS = 'pecule-backup-status'
+
+export interface BackupStatus { localDay?: string; cloudDay?: string; cloudError?: string }
+export function backupStatus(): BackupStatus { try { return JSON.parse(localStorage.getItem(STATUS) || '{}') } catch { return {} } }
+const setStatus = (p: Partial<BackupStatus>) => { try { localStorage.setItem(STATUS, JSON.stringify({ ...backupStatus(), ...p })) } catch { /* */ } }
+
+/** Les anciennes sauvegardes (communes à tous les comptes) sont rangées sous leur propre compte */
+async function migrateOldKeys() {
+  const old = (await idbKeys().catch(() => [])).map(String).filter((k) => /^backup:\d{4}-\d{2}-\d{2}$/.test(k))
+  for (const k of old) {
+    const d = await idbGet<AppData>(k).catch(() => undefined)
+    if (d) await idbSet(keyOf(scopeOf(d), k.slice(prefix.length)), d).catch(() => {})
+    await idbDel(k).catch(() => {})
+  }
+}
+
+/** Copie du jour : sur l'appareil (une fois par jour) et dans le cloud (retentée tant qu'elle n'a pas réussi ce jour-là) */
 export async function runDailyBackup(data: AppData, force = false) {
   try { if (localStorage.getItem('pecule-demo') === '1') return } catch { /* */ }
+  await migrateOldKeys()
   const day = dayOf()
-  const key = prefix + day
+  const scope = scopeOf(data)
+  const key = keyOf(scope, day)
   const existing = await idbGet(key).catch(() => undefined)
-  if (existing && !force) return
-  await idbSet(key, data).catch(() => {})
-  // Ne garder que les 7 derniers jours sur l'appareil
-  const all = (await idbKeys().catch(() => [])).map(String).filter((k) => /^backup:\d{4}-\d{2}-\d{2}$/.test(k)).sort()
-  for (const k of all.slice(0, Math.max(0, all.length - KEEP))) await idbDel(k).catch(() => {})
+  if (!existing || force) {
+    await idbSet(key, data).then(() => setStatus({ localDay: day })).catch(() => {})
+    const all = (await idbKeys().catch(() => [])).map(String).filter((k) => KEY_RE.exec(k)?.[1] === scope).sort()
+    for (const k of all.slice(0, Math.max(0, all.length - KEEP))) await idbDel(k).catch(() => {})
+  }
   const user = await cloudUser()
-  if (!user || !supabase) return
+  if (!user || !supabase || data.ownerId !== user.id) return
+  if (!force && backupStatus().cloudDay === day) return
   const { error } = await supabase.from('user_backups').upsert({ user_id: user.id, day, data })
-  if (error) return // table absente : sauvegarde sur l'appareil seulement
+  if (error) { setStatus({ cloudError: error.message }); return }
+  setStatus({ cloudDay: day, cloudError: '' })
   const { data: rows } = await supabase.from('user_backups').select('day').eq('user_id', user.id).order('day', { ascending: false })
   const old = (rows ?? []).slice(KEEP).map((r) => r.day)
   if (old.length) await supabase.from('user_backups').delete().eq('user_id', user.id).in('day', old)
 }
 
-/** Sauvegardes disponibles, de la plus récente à la plus ancienne */
-export async function listBackups(): Promise<BackupInfo[]> {
+/** Sauvegardes du compte actuel, de la plus récente à la plus ancienne */
+export async function listBackups(current: AppData | null): Promise<BackupInfo[]> {
+  await migrateOldKeys()
+  const scope = scopeOf(current)
   const map = new Map<string, BackupInfo>()
-  const local = (await idbKeys().catch(() => [])).map(String).filter((k) => /^backup:\d{4}-\d{2}-\d{2}$/.test(k))
-  for (const k of local) map.set(k.slice(prefix.length), { day: k.slice(prefix.length), local: true, cloud: false })
+  for (const k of (await idbKeys().catch(() => [])).map(String)) {
+    const m = KEY_RE.exec(k)
+    if (m && m[1] === scope) map.set(m[2], { day: m[2], local: true, cloud: false })
+  }
   const user = await cloudUser()
-  if (user && supabase) {
+  if (user && supabase && current?.ownerId === user.id) {
     const { data: rows } = await supabase.from('user_backups').select('day').eq('user_id', user.id)
     for (const r of rows ?? []) map.set(r.day, { ...(map.get(r.day) ?? { day: r.day, local: false }), cloud: true })
   }
   return [...map.values()].sort((a, b) => b.day.localeCompare(a.day))
 }
 
-export async function loadBackup(day: string): Promise<AppData | null> {
-  const local = await idbGet<AppData>(prefix + day).catch(() => undefined)
-  if (local) return local
-  const user = await cloudUser()
-  if (!user || !supabase) return null
-  const { data } = await supabase.from('user_backups').select('data').eq('user_id', user.id).eq('day', day).maybeSingle()
-  return (data?.data as AppData) ?? null
+export async function loadBackup(day: string, current: AppData | null): Promise<AppData | null> {
+  const scope = scopeOf(current)
+  let snap = await idbGet<AppData>(keyOf(scope, day)).catch(() => undefined)
+  if (!snap) {
+    const user = await cloudUser()
+    if (user && supabase && current?.ownerId === user.id) {
+      const { data } = await supabase.from('user_backups').select('data').eq('user_id', user.id).eq('day', day).maybeSingle()
+      snap = (data?.data as AppData) ?? undefined
+    }
+  }
+  if (!snap) return null
+  // Jamais la sauvegarde d'un autre compte
+  if (snap.ownerId && current?.ownerId && snap.ownerId !== current.ownerId) return null
+  return snap
 }
 
 /**
@@ -72,6 +106,7 @@ export async function loadBackup(day: string): Promise<AppData | null> {
  */
 export function buildRestored(current: AppData, snapshot: AppData, t = nowIso()): AppData {
   const snap = migrate(snapshot)
+  if (snap.ownerId && current.ownerId && snap.ownerId !== current.ownerId) throw new Error('Cette sauvegarde appartient à un autre compte')
   const out: any = { ...snap, ownerId: current.ownerId ?? snap.ownerId }
   for (const k of COLLECTIONS) {
     const keep = new Map<string, Entity>(((snap as any)[k] as Entity[]).map((x) => [x.id, { ...x, updatedAt: t }]))

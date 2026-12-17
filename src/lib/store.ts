@@ -61,9 +61,12 @@ export function onDataChange(fn: (d: AppData) => void) {
 function persist(d: AppData) {
   clearTimeout(persistTimer)
   persistTimer = setTimeout(() => {
-    idbSet(KEY, d).catch(() => {
-      try { localStorage.setItem(KEY, JSON.stringify(d)) } catch { /* stockage plein */ }
-    })
+    idbSet(KEY, d)
+      // Une copie de secours dans localStorage devient périmée dès que IndexedDB refonctionne : on la retire
+      .then(() => { try { localStorage.removeItem(KEY) } catch { /* */ } })
+      .catch(() => {
+        try { localStorage.setItem(KEY, JSON.stringify(d)) } catch { useStore.getState().toast('Stockage plein : tes dernières modifications ne sont peut-être pas enregistrées', 'error') }
+      })
   }, 250)
   try {
     localStorage.setItem('pecule-theme', JSON.stringify({ theme: d.settings.theme, accent: d.settings.accent, style: d.settings.style }))
@@ -216,10 +219,17 @@ export const useStore = create<Store>((set, get) => {
     setLocked(v) { set({ locked: v }) },
     setSync(s, email) { set({ sync: s, ...(email !== undefined ? { userEmail: email } : {}), ...(s === 'idle' ? { lastSync: nowIso() } : {}) }) },
     async wipeLocal() {
+      // Plus aucune écriture en attente ne doit recréer les données
+      clearTimeout(persistTimer)
+      set({ data: null })
       await idbDel(KEY).catch(() => {})
       await wipeLocalReceipts()
-      try { localStorage.removeItem(KEY) } catch { /* */ }
-      set({ data: null })
+      // Sauvegardes, copie de démonstration et caches de cet appareil
+      const { keys, del } = await import('idb-keyval')
+      for (const k of (await keys().catch(() => [])).map(String)) if (k.startsWith('backup:') || k.startsWith('demo:')) await del(k).catch(() => {})
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith('pecule-') && k !== 'pecule-theme') localStorage.removeItem(k)
+      } catch { /* */ }
     },
   }
 })

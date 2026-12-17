@@ -1,10 +1,11 @@
 import { runDailyBackup } from './lib/backups'
-import { cleanupReceipts } from './lib/receipts'
+import { cleanupReceipts, retryPendingUploads } from './lib/receipts'
 import { AnimatePresence, motion } from 'framer-motion'
 import { lazy, Suspense, useEffect } from 'react'
 import { Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from './lib/store'
-import { startSync } from './lib/sync'
+import { onSyncSuccess, startSync } from './lib/sync'
+import { supabase } from './lib/supabase'
 import { startLocalAlerts } from './lib/push'
 import { BottomNav } from './components/BottomNav'
 import { AddTransactionSheet } from './components/AddTransaction'
@@ -63,11 +64,19 @@ export default function App() {
     if (!data?.settings.onboarded) return
     startSync()
     startLocalAlerts()
-    // Nettoyage des photos de justificatifs orphelines, après la première synchronisation
-    const cleanup = setTimeout(() => { const d = useStore.getState().data; if (d) { void cleanupReceipts(d); void runDailyBackup(d) } }, 10000)
+    // Sauvegarde du jour et nettoyage des photos : avec un compte, seulement après une synchronisation réussie
+    // (l'appareil est alors complet) ; en mode local, 10 secondes après l'ouverture.
+    const offOk = onSyncSuccess((d, userId) => { void retryPendingUploads(); void runDailyBackup(d); void cleanupReceipts(d, { userId, synced: true }) })
+    const cleanup = setTimeout(async () => {
+      const d = useStore.getState().data
+      if (!d) return
+      const session = supabase ? (await supabase.auth.getSession()).data.session : null
+      if (session) return // la synchronisation s'en charge
+      void runDailyBackup(d); void cleanupReceipts(d, { userId: null, synced: false })
+    }, 10000)
     const onVis = () => { if (document.visibilityState === 'visible') useStore.getState().runAutoPost() }
     document.addEventListener('visibilitychange', onVis)
-    return () => { clearTimeout(cleanup); document.removeEventListener('visibilitychange', onVis) }
+    return () => { clearTimeout(cleanup); offOk(); document.removeEventListener('visibilitychange', onVis) }
   }, [data?.settings.onboarded])
 
   // Paliers d'épargne fêtés par la mascotte

@@ -20,7 +20,8 @@ export async function saveReceipt(id: string, blob: Blob) {
   const { data } = await supabase.auth.getSession()
   const uidv = data.session?.user.id
   if (!uidv) return
-  await supabase.storage.from('receipts').upload(`${uidv}/${id}.jpg`, blob, { upsert: true, contentType: 'image/jpeg' }).catch(() => {})
+  const res = await supabase.storage.from('receipts').upload(`${uidv}/${id}.jpg`, blob, { upsert: true, contentType: 'image/jpeg' }).catch(() => ({ error: true }))
+  if ((res as any)?.error) markReceiptPending(id)
 }
 
 export async function loadReceiptUrl(id: string): Promise<string | null> {
@@ -51,23 +52,58 @@ function receiptsInUse(data: AppData) {
   return new Set(data.transactions.filter((t) => t.receiptId && (!t.deleted || t.updatedAt > limit)).map((t) => t.receiptId!))
 }
 
-/** Nettoyage des photos orphelines (au plus une fois par jour) */
-export async function cleanupReceipts(data: AppData) {
+// Photos pas encore envoyées dans le cloud (hors connexion) : renvoyées après une synchronisation réussie
+const PENDING = 'pecule-receipts-pending'
+const readPending = (): string[] => { try { return JSON.parse(localStorage.getItem(PENDING) || '[]') } catch { return [] } }
+const writePending = (ids: string[]) => { try { localStorage.setItem(PENDING, JSON.stringify([...new Set(ids)].slice(-500))) } catch { /* */ } }
+export function markReceiptPending(id: string) { writePending([...readPending(), id]) }
+
+export async function retryPendingUploads() {
+  const ids = readPending()
+  if (!ids.length || !supabase) return
+  const { data } = await supabase.auth.getSession()
+  const uidv = data.session?.user.id
+  if (!uidv) return
+  const left: string[] = []
+  for (const id of ids) {
+    const blob = await idbGet<Blob>('receipt:' + id).catch(() => undefined)
+    if (!blob) continue
+    const { error } = await supabase.storage.from('receipts').upload(`${uidv}/${id}.jpg`, blob, { upsert: true, contentType: 'image/jpeg' })
+    if (error) left.push(id)
+  }
+  writePending(left)
+}
+
+/**
+ * Nettoyage des photos orphelines (au plus une fois par jour).
+ * N'est lancé qu'après une synchronisation réussie (ou en mode local), jamais en démonstration :
+ * l'état de l'appareil doit être complet pour juger qu'une photo n'est plus utile.
+ * Dans le cloud, une photo n'est supprimée que si elle a plus de 30 jours et n'est plus utilisée.
+ */
+export async function cleanupReceipts(data: AppData, ctx: { userId: string | null; synced: boolean }) {
+  try { if (localStorage.getItem('pecule-demo') === '1') return } catch { return }
+  if (ctx.userId && (!ctx.synced || data.ownerId !== ctx.userId)) return
   try {
     const day = new Date().toISOString().slice(0, 10)
     if (localStorage.getItem('pecule-receipts-cleanup') === day) return
     localStorage.setItem('pecule-receipts-cleanup', day)
   } catch { /* */ }
   const used = receiptsInUse(data)
+  const pending = new Set(readPending())
   const local = (await idbKeys().catch(() => [])).map(String).filter((k) => k.startsWith('receipt:'))
-  for (const k of local) if (!used.has(k.slice(8))) await idbDel(k).catch(() => {})
-  if (!supabase) return
-  const { data: sess } = await supabase.auth.getSession()
-  const uidv = sess.session?.user.id
-  if (!uidv) return
-  const { data: files } = await supabase.storage.from('receipts').list(uidv, { limit: 1000 })
-  const orphans = (files ?? []).map((f) => f.name).filter((n) => n.endsWith('.jpg') && !used.has(n.slice(0, -4))).map((n) => `${uidv}/${n}`)
-  if (orphans.length) await supabase.storage.from('receipts').remove(orphans).catch(() => {})
+  // Sur l'appareil, une photo pas encore envoyée n'est jamais supprimée
+  for (const k of local) { const id = k.slice(8); if (!used.has(id) && !pending.has(id)) await idbDel(k).catch(() => {}) }
+  if (!ctx.userId || !supabase) return
+  const old = Date.now() - 30 * 86400000
+  for (let offset = 0; offset < 20000; offset += 1000) {
+    const { data: files, error } = await supabase.storage.from('receipts').list(ctx.userId, { limit: 1000, offset })
+    if (error || !files?.length) break
+    const orphans = files
+      .filter((f) => f.name.endsWith('.jpg') && !used.has(f.name.slice(0, -4)) && Date.parse((f as any).created_at ?? '') < old)
+      .map((f) => `${ctx.userId}/${f.name}`)
+    if (orphans.length) await supabase.storage.from('receipts').remove(orphans)
+    if (files.length < 1000) break
+  }
 }
 
 /** Efface toutes les photos de l'appareil (suppression du compte ou de l'appareil) */

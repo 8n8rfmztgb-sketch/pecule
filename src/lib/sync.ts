@@ -12,6 +12,16 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let running = false
 let pendingAgain = false
 let started = false
+// Génération : augmentée à chaque déconnexion, changement de compte ou entrée en démo.
+// Une synchronisation commencée avant n'a plus le droit d'écrire quoi que ce soit.
+let generation = 0
+export function cancelSync() { generation++; clearTimeout(timer) }
+/** Dernière synchronisation réussie dans cette session (pour le diagnostic et le nettoyage des photos) */
+export const syncInfo = { lastOk: '' as string, lastError: '' as string, userId: '' as string }
+const okListeners = new Set<(d: AppData, userId: string) => void>()
+export function onSyncSuccess(fn: (d: AppData, userId: string) => void) { okListeners.add(fn); return () => okListeners.delete(fn) }
+
+const isDemoMode = () => { try { return localStorage.getItem('pecule-demo') === '1' } catch { return false } }
 
 async function currentUserId() {
   if (!supabase) return null
@@ -32,6 +42,7 @@ export async function syncNow(): Promise<boolean> {
   const owner = useStore.getState().data!.ownerId
   if (owner && owner !== user.id) { st.setSync('conflict', user.email ?? ''); return false }
   running = true
+  const gen = generation
   st.setSync('syncing', user.email ?? '')
   try {
     const { data: row, error } = await supabase.from('user_data').select('data, updated_at').eq('user_id', user.id).maybeSingle()
@@ -47,14 +58,28 @@ export async function syncNow(): Promise<boolean> {
       if (add.length) merged = { ...merged, notifications: [...merged.notifications, ...add].slice(-300) }
     }
     merged = compact({ ...merged, ownerId: user.id })
+    // Toujours le même compte, pas de démo démarrée entre-temps ?
+    const still = async () => {
+      if (gen !== generation || isDemoMode()) return false
+      if ((await currentUserId())?.id !== user.id) return false
+      const o = useStore.getState().data?.ownerId
+      return !o || o === user.id
+    }
+    if (!(await still())) return false
     const { error: upErr } = await supabase.from('user_data').upsert({ user_id: user.id, data: merged, updated_at: nowIso(), device: navigator.userAgent.slice(0, 120) })
     if (upErr) throw upErr
-    useStore.getState().replaceData(merged, true)
+    if (!(await still())) return false
+    // Ce qui a été saisi pendant l'envoi est refusionné : rien n'est écrasé.
+    const final = compact({ ...mergeData(useStore.getState().data!, merged), ownerId: user.id })
+    useStore.getState().replaceData(final, true)
     useStore.getState().setSync('idle', user.email ?? '')
+    syncInfo.lastOk = nowIso(); syncInfo.lastError = ''; syncInfo.userId = user.id
+    for (const fn of okListeners) { try { fn(final, user.id) } catch { /* */ } }
     return true
   } catch (e) {
     console.warn('Synchronisation impossible', e)
-    useStore.getState().setSync(navigator.onLine ? 'error' : 'offline')
+    syncInfo.lastError = e instanceof Error ? e.message : 'erreur inconnue'
+    if (gen === generation) useStore.getState().setSync(navigator.onLine ? 'error' : 'offline')
     return false
   } finally {
     running = false
@@ -75,7 +100,7 @@ export function startSync() {
     if (session?.user) {
       useStore.getState().setSync('idle', session.user.email ?? '')
       if (evt === 'SIGNED_IN' || evt === 'INITIAL_SESSION') scheduleSync(300)
-    } else useStore.getState().setSync('local', '')
+    } else { cancelSync(); useStore.getState().setSync('local', '') }
   })
   window.addEventListener('online', () => scheduleSync(500))
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(400) })

@@ -69,6 +69,25 @@ export async function disablePush() {
   }
 }
 
+/**
+ * Déconnexion propre : le téléphone est désabonné des notifications de ce compte
+ * (même hors connexion : l'abonnement est annulé sur l'appareil, le serveur l'oubliera au prochain envoi),
+ * puis la synchronisation en cours est annulée et la session fermée.
+ */
+export async function signOutClean() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration()
+    const sub = await reg?.pushManager.getSubscription()
+    if (sub) {
+      if (supabase) await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint).then(() => {}, () => {})
+      await sub.unsubscribe().catch(() => {})
+    }
+  } catch { /* */ }
+  const { cancelSync } = await import('./sync')
+  cancelSync()
+  if (supabase) await supabase.auth.signOut().catch(() => {})
+}
+
 /** Envoie une notification de test via le serveur (preuve que le push fonctionne de bout en bout) */
 export async function sendTestPush() {
   const { authedFetch } = await import('./supabase')
@@ -87,6 +106,7 @@ async function showLocal(title: string, body: string, url: string, tag: string) 
 export async function runLocalAlerts() {
   const st = useStore.getState()
   if (!st.data?.settings.onboarded) return
+  try { if (localStorage.getItem('pecule-demo') === '1') return } catch { /* */ } // pas d'alerte sur des données d'exemple
   const now = new Date()
   const alerts = computeAlerts(st.data, { date: toDateStr(now), hour: now.getHours() })
   const fresh = st.addAlerts(alerts)

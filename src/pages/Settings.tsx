@@ -1,18 +1,19 @@
+import { signOutClean } from '../lib/push'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useData, useStore } from '../lib/store'
 import type { Accent, AppData, AppStyle } from '../lib/types'
-import { migrate, validateBackup } from '../lib/merge'
+import { inspectBackup, migrate } from '../lib/merge'
 import { exportTransactionsCsv } from '../lib/csv'
 import { supabase } from '../lib/supabase'
-import { fmt, parseAmount, sha256, today } from '../lib/utils'
+import { fmt, fmtDate, parseAmount, sha256, today } from '../lib/utils'
 import { Icon } from '../components/icons'
 import { Button, Card, Field, Page, Range, Row, SectionTitle, Segmented, Sheet, Toggle, cx, useConfirm } from '../components/ui'
 import { PinPad } from '../components/LockScreen'
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, hashPin } from '../lib/lock'
 import { BackupsSheet } from '../components/Backups'
-import { enterDemo, exitDemo, isDemo } from '../lib/demo'
-import { buildRestored } from '../lib/backups'
+import { abandonDemo, enterDemo, exitDemo, isDemo } from '../lib/demo'
+import { buildRestored, runDailyBackup } from '../lib/backups'
 
 const ACCENTS: Array<{ v: Accent; l: string; c: [string, string] }> = [
   { v: 'indigo', l: 'Indigo', c: ['#7c80ff', '#a78bfa'] },
@@ -62,20 +63,38 @@ export default function SettingsPage() {
   const restore = async (f?: File) => {
     if (!f) return
     try {
+      if (f.size > 25_000_000) return toast('Fichier trop lourd pour une sauvegarde Pécule', 'error')
       const obj = JSON.parse(await f.text())
-      const d: AppData = obj?.data && validateBackup(obj.data) ? obj.data : obj
-      if (!validateBackup(d)) throw new Error()
-      if (!(await confirm({ title: 'Restaurer cette sauvegarde ?', text: 'Tes données actuelles seront remplacées par celles du fichier.', confirm: 'Restaurer', danger: true }))) return
-      // Les éléments restaurés reprennent une date récente pour l'emporter à la synchronisation
+      const d: AppData = obj?.data && typeof obj.data === 'object' && !Array.isArray(obj.data) ? obj.data : obj
+      const check = inspectBackup(d)
+      if (!check.ok) return toast(`Fichier refusé : ${check.errors[0]}`, 'error')
+      const { summary: sm } = check
+      const period = sm.from ? ` du ${fmtDate(sm.from, 'day')} au ${fmtDate(sm.to!, 'day')}` : ''
+      if (!(await confirm({ title: 'Restaurer cette sauvegarde ?', text: `Elle contient ${sm.accounts} compte(s) et ${sm.transactions} opération(s)${period}. Tes données actuelles seront remplacées ; une copie est faite juste avant, et tu pourras revenir en arrière dans « Sauvegardes automatiques ».`, confirm: 'Restaurer', danger: true }))) return
       const cur = useStore.getState().data!
-      const r = buildRestored(cur, migrate({ ...d, settings: { ...d.settings, onboarded: true } }))
+      await runDailyBackup(cur, true)
+      const { set } = await import('idb-keyval')
+      await set(`backup:avant-restauration:${cur.ownerId ?? 'local'}`, cur).catch(() => {})
+      // Fichier choisi par toi : il peut venir d'un autre compte, il devient celui de ce compte.
+      // Les éléments restaurés reprennent une date récente pour l'emporter à la synchronisation.
+      const r = buildRestored(cur, migrate({ ...d, ownerId: undefined, settings: { ...d.settings, onboarded: true } }))
       replaceData(r)
       toast('Sauvegarde restaurée')
-    } catch { toast('Fichier invalide', 'error') }
+    } catch { toast('Fichier illisible', 'error') }
+  }
+  const toggleDemo = async () => {
+    if (!isDemo()) {
+      try { await enterDemo(); toast('Mode démonstration : rien n’est enregistré dans ton compte') } catch (e) { toast(e instanceof Error ? e.message : 'Démonstration impossible', 'error') }
+      return
+    }
+    if (await exitDemo()) return toast('Tes données sont de retour')
+    if (await confirm({ title: 'Copie de tes données introuvable', text: 'Les données mises de côté avant la démonstration ne sont plus sur cet appareil. Rien de la démonstration n’a été envoyé à ton compte. Tu peux effacer la démonstration : si tu as un compte, tes données reviendront à la reconnexion ; sinon, restaure ensuite une sauvegarde.', confirm: 'Effacer la démonstration', danger: true })) {
+      await abandonDemo(); location.reload()
+    }
   }
   const wipe = async () => {
     if (!(await confirm({ title: 'Effacer les données de cet appareil ?', text: userEmail ? 'Tes données restent sauvegardées dans ton compte et reviendront à la prochaine connexion.' : 'Sans sauvegarde, elles seront définitivement perdues. Exporte-les d’abord.', confirm: 'Effacer', danger: true }))) return
-    if (supabase) await supabase.auth.signOut().catch(() => {})
+    await signOutClean()
     await wipeLocal()
     location.reload()
   }
@@ -162,7 +181,7 @@ export default function SettingsPage() {
         <Row icon="Download" color="var(--good)" title="Exporter une sauvegarde complète" subtitle="Fichier JSON, restaurable" onClick={exportJson} />
         <Row icon="Upload" color="#38bdf8" title="Restaurer une sauvegarde" onClick={() => fileRef.current?.click()} />
         <Row icon="FileUp" color="#fbbf24" title="Exporter les opérations (CSV)" subtitle="Compatible Excel / Numbers" onClick={() => download(`pecule-operations-${today()}.csv`, exportTransactionsCsv(data), 'text/csv;charset=utf-8')} />
-        <Row icon="Sparkles" color="#f472b6" title={isDemo() ? 'Quitter le mode démonstration' : 'Mode démonstration'} subtitle={isDemo() ? 'Retrouver tes vraies données' : 'Montrer l’app avec des données d’exemple, sans toucher aux tiennes'} onClick={async () => { if (isDemo()) { await exitDemo(); toast('Tes données sont de retour') } else { await enterDemo(); toast('Mode démonstration : rien n’est enregistré dans ton compte') } }} />
+        <Row icon="Sparkles" color="#f472b6" title={isDemo() ? 'Quitter le mode démonstration' : 'Mode démonstration'} subtitle={isDemo() ? 'Retrouver tes vraies données' : 'Montrer l’app avec des données d’exemple, sans toucher aux tiennes'} onClick={toggleDemo} />
         <Row icon="Trash2" color="var(--bad)" title="Effacer les données de cet appareil" onClick={wipe} />
       </Card>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => restore(e.target.files?.[0])} />

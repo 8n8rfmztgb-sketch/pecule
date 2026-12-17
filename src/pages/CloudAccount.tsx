@@ -1,3 +1,4 @@
+import { signOutClean } from '../lib/push'
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { authedFetch, cloudConfigured, supabase } from '../lib/supabase'
@@ -93,7 +94,7 @@ export default function CloudAccount() {
                 if (ok) toast('Données du compte chargées')
                 else if (await confirm({ title: 'Ce compte n’a encore aucune donnée', text: 'Effacer les données de l’appareil et configurer ce compte depuis zéro ?', confirm: 'Repartir de zéro', danger: true })) { await wipeLocal(); location.reload() }
               }}>Utiliser les données de ce compte</Button>
-              <Button variant="secondary" className="w-full" icon="LogOut" onClick={async () => { await supabase!.auth.signOut(); toast('Déconnecté : les données de l’appareil sont intactes') }}>Me déconnecter et garder l’appareil tel quel</Button>
+              <Button variant="secondary" className="w-full" icon="LogOut" onClick={async () => { await signOutClean(); toast('Déconnecté : les données de l’appareil sont intactes') }}>Me déconnecter et garder l’appareil tel quel</Button>
             </Card>
           )}
           <Card className="space-y-3">
@@ -106,7 +107,7 @@ export default function CloudAccount() {
           </Card>
           <SectionTitle>Sécurité</SectionTitle>
           <Card className="space-y-2 text-[13.5px] leading-relaxed text-muted">
-            <p className="flex gap-2"><Icon name="ShieldCheck" size={16} className="mt-0.5 shrink-0 text-good" />Tes données sont isolées par des politiques de sécurité (RLS) : personne d’autre ne peut les lire.</p>
+            <p className="flex gap-2"><Icon name="ShieldCheck" size={16} className="mt-0.5 shrink-0 text-good" />Tes données sont isolées par des règles de sécurité de la base (RLS) : un autre compte ne peut pas les lire.</p>
             <p className="flex gap-2"><Icon name="Lock" size={16} className="mt-0.5 shrink-0 text-good" />Connexion chiffrée (HTTPS) et aucune clé secrète dans l’application.</p>
             <p className="flex gap-2"><Icon name="WifiOff" size={16} className="mt-0.5 shrink-0 text-good" />Fonctionne hors connexion : les modifications sont fusionnées au retour du réseau.</p>
           </Card>
@@ -115,7 +116,7 @@ export default function CloudAccount() {
               if (!(await confirm({ title: 'Se déconnecter ?', text: 'La synchronisation sera suspendue.', confirm: 'Déconnexion' }))) return
               // Appareil partagé : proposer d'effacer les données locales (elles restent dans le compte)
               const wipeToo = await confirm({ title: 'Effacer aussi les données de cet appareil ?', text: 'Conseillé si quelqu’un d’autre utilise ce téléphone. Elles restent sauvegardées dans ton compte et reviendront à ta prochaine connexion.', confirm: 'Effacer l’appareil', cancel: 'Garder', danger: true })
-              await supabase!.auth.signOut()
+              await signOutClean()
               if (wipeToo) { await wipeLocal(); location.reload(); return }
               toast('Déconnecté')
             }}>Se déconnecter</Button>
@@ -123,11 +124,11 @@ export default function CloudAccount() {
               if (!(await confirm({ title: 'Supprimer définitivement ton compte ?', text: 'Toutes tes données (cloud et appareil) seront effacées. Action irréversible (droit à l’effacement, RGPD).', confirm: 'Supprimer', danger: true }))) return
               try {
                 const r = await authedFetch('delete-account', { method: 'POST' })
-                if (!r.ok) throw new Error()
-                await supabase!.auth.signOut()
+                if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error || 'Suppression impossible, réessaie plus tard')
+                await signOutClean()
                 await wipeLocal()
                 location.reload()
-              } catch { toast('Suppression impossible, réessaie plus tard', 'error') }
+              } catch (e) { toast(e instanceof Error && e.message ? e.message : 'Suppression impossible, réessaie plus tard', 'error') }
             }}>Supprimer mon compte et mes données</Button>
           </div>
         </>
