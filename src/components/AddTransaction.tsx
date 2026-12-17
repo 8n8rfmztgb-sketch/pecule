@@ -6,6 +6,7 @@ import { alive, budgetStatus, goalSaved } from '../lib/finance'
 import { PAYMENT_METHODS } from '../lib/defaults'
 import { addDays, fmt, parseAmount, round2, today } from '../lib/utils'
 import { compressImage, deleteReceipt, loadReceiptUrl, saveReceipt } from '../lib/receipts'
+import { authedFetch, cloudConfigured } from '../lib/supabase'
 import { CURRENCIES, CURRENCY_SYMBOL, lastCurrency, rateToEur, rememberCurrency } from '../lib/fx'
 import { Icon } from './icons'
 import { AdvisorBubble } from './AssistantOrb'
@@ -86,6 +87,47 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
   const amount = currency === 'EUR' ? typed : round2(typed * fxRate)
   const cat = cats.find((c) => c.id === categoryId)
   const goals = alive(data.goals).filter((g) => !g.archived && !g.achievedAt)
+
+  // Scan d'un ticket : la photo compressée est lue par Gemini côté serveur, puis gardée comme justificatif
+  const userEmail = useStore((st) => st.userEmail)
+  const canScan = cloudConfigured && Boolean(userEmail) && !edit && kind === 'expense'
+  const scanRef = useRef<HTMLInputElement>(null)
+  const [scanning, setScanning] = useState(false)
+  const startScan = async () => {
+    let ok = false
+    try { ok = localStorage.getItem('pecule-scan-ok') === '1' } catch { /* */ }
+    if (!ok) {
+      ok = await confirm({ title: 'Scanner un ticket ?', text: 'La photo du ticket est envoyée à Gemini (Google) pour lire le total, la date et le magasin. Une copie reste sur ton téléphone comme justificatif. Vérifie toujours le montant proposé.', confirm: 'J’accepte' })
+      if (!ok) return
+      try { localStorage.setItem('pecule-scan-ok', '1') } catch { /* */ }
+    }
+    scanRef.current?.click()
+  }
+  const onScan = async (f?: File) => {
+    if (!f) return
+    setScanning(true); setErr('')
+    try {
+      const blob = await compressImage(f)
+      const b64 = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = rej; r.readAsDataURL(blob) })
+      const resp = await authedFetch('scan-receipt', { method: 'POST', body: JSON.stringify({ image: b64, mime: 'image/jpeg' }) })
+      const out = await resp.json().catch(() => ({}))
+      if (!resp.ok || !out.total) { setErr(out.error || 'Total introuvable sur ce ticket : saisis-le à la main.'); haptic(30) }
+      else {
+        if (out.currency && out.currency !== 'EUR' && (CURRENCIES as readonly string[]).includes(out.currency)) setCurrency(out.currency)
+        setAmountStr(String(out.total).replace('.', ','))
+        if (out.date && out.date <= today()) setDate(out.date)
+        if (out.merchant && !description) setDescription(out.merchant)
+        const c = out.category && cats.find((x) => x.name.toLowerCase() === String(out.category).toLowerCase())
+        if (c && !categoryId) { setCategoryId(c.id); setSub(c.subcategories.length === 1 ? c.subcategories[0] : undefined) }
+        toast('Ticket lu : vérifie le montant avant d’enregistrer', 'info')
+        haptic()
+      }
+      const id = receiptId ?? crypto.randomUUID()
+      await saveReceipt(id, blob); setReceiptId(id); setReceiptUrl(URL.createObjectURL(blob))
+    } catch {
+      setErr('Lecture impossible pour le moment (connexion ?)')
+    } finally { setScanning(false); if (scanRef.current) scanRef.current.value = '' }
+  }
 
   const onPhoto = async (f?: File) => {
     if (!f) return
@@ -208,6 +250,14 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
           <button type="button" aria-label={`Devise : ${currency}. Changer`} onClick={() => { const i = CURRENCIES.indexOf(currency as any); const next = CURRENCIES[(i + 1) % CURRENCIES.length]; setCurrency(next); rememberCurrency(next); haptic(5) }}
             className={cx('press rounded-lg px-1 text-[30px] font-semibold', currency === 'EUR' ? 'text-muted' : 'text-accent')}>{CURRENCY_SYMBOL[currency] ?? currency}</button>
         </div>
+        {canScan && (
+          <>
+            <input ref={scanRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onScan(e.target.files?.[0])} />
+            <button type="button" onClick={startScan} disabled={scanning} className="press mt-1 flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 text-[12.5px] font-semibold text-accent ring-1 ring-line disabled:opacity-60">
+              <Icon name={scanning ? 'Loader' : 'ScanLine'} size={14} className={scanning ? 'animate-spin' : ''} /> {scanning ? 'Lecture du ticket…' : 'Scanner un ticket'}
+            </button>
+          </>
+        )}
         {currency !== 'EUR' && kind !== 'transfer' && (
           <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted">
             <span>1 {currency} =</span>
