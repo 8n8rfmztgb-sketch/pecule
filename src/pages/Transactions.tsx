@@ -7,7 +7,7 @@ import { alive, expensesOf, incomeOf, spendValue } from '../lib/finance'
 import { exportTransactionsCsv } from '../lib/csv'
 import { addDays, capitalize, fmt, fmtDate, monthKey, monthName, normalize, parseAmount, relDay, shiftMonth, sum, today } from '../lib/utils'
 import { Icon } from '../components/icons'
-import { Card, Empty, IconButton, Money, Page, Pill, Sheet, Field, Button, cx, haptic } from '../components/ui'
+import { Card, Empty, IconButton, Money, Page, Pill, Sheet, Field, Button, cx, haptic, useConfirm } from '../components/ui'
 import { TxIcon, useOpenEdit, useTxLabel } from '../components/AddTransaction'
 import { isCompulsiveCandidate, timeCost } from '../lib/extras'
 
@@ -76,14 +76,26 @@ export default function Transactions() {
     toast('Export CSV téléchargé')
   }
 
-  const del = (x: Transaction) => {
+  const [confirm, confirmNode] = useConfirm()
+  const del = async (x: Transaction) => {
+    const rec = x.recurringId && x.occurrence ? data.recurrings.find((r) => r.id === x.recurringId && !r.deleted) : undefined
+    let skipped = false
+    if (rec && !rec.skipped?.includes(x.occurrence!)) {
+      skipped = await confirm({ title: 'Et l’échéance prévue ?', text: `Cette opération vient de « ${rec.name} ». Si ce paiement n’a pas eu lieu, ignore l’échéance : elle ne sera plus attendue. Sinon, elle restera prévue dans tes échéances.`, confirm: 'Ignorer l’échéance', cancel: 'La garder prévue' })
+      if (skipped) useStore.getState().skipOccurrence(rec, x.occurrence!)
+    }
     remove('transactions', x.id)
     haptic(12)
-    toast('Opération supprimée', 'success', () => restore('transactions', x.id))
+    toast('Opération supprimée', 'success', () => {
+      restore('transactions', x.id)
+      const r2 = skipped && useStore.getState().data!.recurrings.find((r) => r.id === rec!.id)
+      if (r2) useStore.getState().upsert('recurrings', { ...r2, skipped: (r2.skipped ?? []).filter((d) => d !== x.occurrence) })
+    })
   }
 
   return (
     <Page title="Activité" right={<div className="flex gap-2"><IconButton name="FileUp" label="Importer un relevé CSV" onClick={() => nav('/import')} /><IconButton name="Download" label="Exporter en CSV" onClick={exportCsv} /></div>}>
+      {confirmNode}
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Icon name="Search" size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />

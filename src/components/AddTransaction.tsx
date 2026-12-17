@@ -111,9 +111,12 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
       const b64 = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = rej; r.readAsDataURL(blob) })
       const resp = await authedFetch('scan-receipt', { method: 'POST', body: JSON.stringify({ image: b64, mime: 'image/jpeg' }) })
       const out = await resp.json().catch(() => ({}))
+      const cur = String(out.currency || 'EUR')
       if (!resp.ok || !out.total) { setErr(out.error || 'Total introuvable sur ce ticket : saisis-le à la main.'); haptic(30) }
+      else if (!(CURRENCIES as readonly string[]).includes(cur)) { setErr(`Devise ${cur} non prise en charge : saisis le montant en euros.`); haptic(30) }
       else {
-        if (out.currency && out.currency !== 'EUR' && (CURRENCIES as readonly string[]).includes(out.currency)) setCurrency(out.currency)
+        // La devise lue sur le ticket s'applique toujours, euros compris
+        setCurrency(cur)
         setAmountStr(String(out.total).replace('.', ','))
         if (out.date && out.date <= today()) setDate(out.date)
         if (out.merchant && !description) setDescription(out.merchant)
@@ -152,6 +155,8 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
       ...(edit ?? {}),
       kind, amount, date, accountId, description: description.trim(),
       currency: currency !== 'EUR' && kind !== 'transfer' ? currency : undefined,
+      fxRate: currency !== 'EUR' && kind !== 'transfer' ? fxRate : undefined,
+      fxDate: currency !== 'EUR' && kind !== 'transfer' ? (rateInfo?.day || edit?.fxDate || today()) : undefined,
       originalAmount: currency !== 'EUR' && kind !== 'transfer' ? round2(typed) : undefined,
       categoryId: kind === 'transfer' ? undefined : refundTx ? refundTx.categoryId : categoryId,
       subcategory: kind === 'transfer' ? undefined : refundTx ? refundTx.subcategory : subcategory,
@@ -219,9 +224,20 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
   const del = async () => {
     if (!edit) return
     if (!(await confirm({ title: 'Supprimer cette opération ?', text: 'Elle sera retirée de tes soldes et statistiques.', confirm: 'Supprimer', danger: true }))) return
+    // Opération venue d'une échéance : ignorer aussi l'échéance, ou la garder prévue (le paiement aura bien lieu)
+    const rec = edit.recurringId && edit.occurrence ? alive(data.recurrings).find((r) => r.id === edit.recurringId) : undefined
+    let skipped = false
+    if (rec && !rec.skipped?.includes(edit.occurrence!)) {
+      skipped = await confirm({ title: 'Et l’échéance prévue ?', text: `Cette opération vient de « ${rec.name} ». Si ce paiement n’a pas eu lieu, ignore l’échéance du ${edit.occurrence!.split('-').reverse().join('/')} : elle ne sera plus attendue. Sinon, elle restera prévue dans tes échéances.`, confirm: 'Ignorer l’échéance', cancel: 'La garder prévue' })
+      if (skipped) useStore.getState().skipOccurrence(rec, edit.occurrence!)
+    }
     remove('transactions', edit.id)
     onDone()
-    toast('Opération supprimée', 'success', () => restore('transactions', edit.id))
+    toast('Opération supprimée', 'success', () => {
+      restore('transactions', edit.id)
+      const r2 = skipped && alive(useStore.getState().data!.recurrings).find((r) => r.id === rec!.id)
+      if (r2) useStore.getState().upsert('recurrings', { ...r2, skipped: (r2.skipped ?? []).filter((d) => d !== edit.occurrence) })
+    })
   }
 
   const quick = data.settings.quickAdds
@@ -263,7 +279,7 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
             <span>1 {currency} =</span>
             <input className="num w-[70px] rounded-lg bg-surface-2 px-2 py-1 text-center text-[12.5px] font-semibold ring-1 ring-line" inputMode="decimal" aria-label="Taux de change" value={rateStr} onChange={(e) => setRateStr(e.target.value.replace(/[^0-9.,]/g, ''))} />
             <span>€{Number.isFinite(amount) && amount > 0 ? ` · soit ${fmt(amount)}` : ''}</span>
-            {rateInfo && !rateInfo.live && <span className="text-warn">(dernier taux connu)</span>}
+            {rateInfo && <span className={rateInfo.live ? 'text-faint' : 'text-warn'}>{rateInfo.live ? `(BCE du ${rateInfo.day.split('-').reverse().join('/')})` : '(dernier taux connu)'}</span>}
           </div>
         )}
         <AnimatePresence>

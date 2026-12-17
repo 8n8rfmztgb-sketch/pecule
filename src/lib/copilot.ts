@@ -25,23 +25,55 @@ export function spentOn(data: AppData, day: DateStr) {
   return round2(sum(data.transactions.filter((t) => isVariable(t) && t.date === day).map(spendValue)))
 }
 
+/**
+ * Argent réellement disponible jusqu'au prochain revenu attendu :
+ * soldes des comptes courants − argent réservé dans les coffres − prélèvements à payer avant ce revenu.
+ * (Les revenus pas encore arrivés ne comptent pas : on ne dépense pas un argent qu'on n'a pas.)
+ */
+export function cashUntilNextIncome(data: AppData, ref: DateStr = today()) {
+  const liquidIds = new Set(alive(data.accounts).filter((a) => isLiquid(a) && !a.archived).map((a) => a.id))
+  const horizon = addDays(ref, 45)
+  const occ = pendingOccurrences(data, addDays(ref, -40), horizon, ref).filter((p) => liquidIds.has(p.recurring.accountId))
+  const nextIncome = occ.find((p) => p.recurring.kind === 'income' && p.date > ref)
+  const until = nextIncome?.date ?? addDays(monthEnd(ref), 1)
+  const bills = round2(sum(occ.filter((p) => p.recurring.kind === 'expense' && p.date < until).map((p) => p.amount)))
+  // Opérations déjà saisies avec une date future avant ce revenu
+  const future = round2(sum(alive(data.transactions).filter((t) => t.date > ref && t.date < until).map((t) => sum([...liquidIds].map((id) => txEffect(t, id))))))
+  const liquid = balancesSummary(data, ref).liquid
+  const reserved = reservedInVaults(data)
+  const cash = round2(liquid - reserved - bills + Math.min(0, future))
+  const days = Math.max(1, diffDays(ref, until))
+  return { cash, liquid: round2(liquid), reserved, bills, until, nextIncome: nextIncome ? { name: nextIncome.recurring.name, date: nextIncome.date, amount: nextIncome.amount } : null, days }
+}
+
 export function todayAllowance(data: AppData, ref: DateStr = today()) {
   const ov = monthOverview(data, ref)
   const spent = spentOn(data, ref)
-  // Le reste à vivre a déjà retiré les dépenses d'aujourd'hui : on les rajoute pour partir du matin
+  // 1. Budget du mois : le reste à vivre a déjà retiré les dépenses d'aujourd'hui, on les rajoute pour partir du matin
   const morningPool = Math.max(0, ov.resteAVivre + spent - ov.savingsLeftToDo)
-  const perDay = round2(morningPool / ov.daysLeft)
+  const budgetPerDay = round2(morningPool / ov.daysLeft)
+  // 2. Trésorerie réelle jusqu'au prochain revenu
+  const c = cashUntilNextIncome(data, ref)
+  const cashPerDay = round2(Math.max(0, c.cash + spent) / c.days)
+  const limitedBy: 'budget' | 'cash' = cashPerDay < budgetPerDay ? 'cash' : 'budget'
+  const perDay = Math.min(budgetPerDay, cashPerDay)
   const allowance = round2(perDay - spent)
+  const untilTxt = c.nextIncome ? `avant ${c.nextIncome.name} (${dEnd(c.nextIncome.date)})` : `d’ici la fin du mois`
   const lines: CalcLine[] = [
     { label: 'Revenus du mois (reçus et attendus)', value: ov.income },
     { label: 'Dépenses déjà faites (hors aujourd’hui)', value: round2(ov.expensesDone - spent), sign: '-' },
     { label: 'Prélèvements encore à venir', value: ov.billsRemaining, sign: '-' },
     ...(ov.savedThisMonth > 0 ? [{ label: 'Déjà épargné ce mois-ci', value: ov.savedThisMonth, sign: '-' as const }] : []),
     ...(ov.savingsLeftToDo > 0 ? [{ label: 'Épargne prévue restant à faire', value: ov.savingsLeftToDo, sign: '-' as const }] : []),
-    { label: `Divisé par ${ov.daysLeft} jour${ov.daysLeft > 1 ? 's' : ''} restant${ov.daysLeft > 1 ? 's' : ''}`, value: perDay, sign: '=' },
+    { label: `Budget : divisé par ${ov.daysLeft} jour${ov.daysLeft > 1 ? 's' : ''}`, value: budgetPerDay, sign: '=' },
+    { label: 'Argent sur tes comptes courants', value: c.liquid },
+    ...(c.reserved > 0 ? [{ label: 'Réservé dans tes coffres', value: c.reserved, sign: '-' as const }] : []),
+    ...(c.bills > 0 ? [{ label: `Prélèvements ${untilTxt}`, value: c.bills, sign: '-' as const }] : []),
+    { label: `Trésorerie : divisée par ${c.days} jour${c.days > 1 ? 's' : ''} ${untilTxt}`, value: cashPerDay, sign: '=' },
+    { label: limitedBy === 'cash' ? 'Retenu : la trésorerie, plus prudente' : 'Retenu : le budget, plus prudent', value: perDay, sign: '=' },
     ...(spent > 0 ? [{ label: 'Déjà dépensé aujourd’hui', value: spent, sign: '-' as const }, { label: 'Reste pour aujourd’hui', value: allowance, sign: '=' as const }] : []),
   ]
-  return { allowance, perDay, spent, over: allowance < 0, lines }
+  return { allowance, perDay, budgetPerDay, cashPerDay, limitedBy, cash: c, spent, over: allowance < 0, lines }
 }
 
 // ------------------------------------------------------------
@@ -172,10 +204,16 @@ export function canAfford(data: AppData, price: number, ref: DateStr = today()) 
 export function reliability(data: AppData, ref: DateStr = today()) {
   const reasons: Array<{ ok: boolean; text: string }> = []
   const accs = alive(data.accounts).filter((a) => isLiquid(a) && !a.archived)
-  const lastSet = [data.settings.lastReconciledAt, ...accs.map((a) => a.balanceSetAt)].filter(Boolean).sort().pop()
-  const age = lastSet ? diffDays(lastSet.slice(0, 10), ref) : 999
+  // Chaque compte compte : la synthèse retient le compte le moins à jour
+  const perAccount = accs.map((a) => {
+    const legacy = accs.some((x) => x.reconciledAt) ? undefined : data.settings.lastReconciledAt
+    const set = [a.reconciledAt, a.balanceSetAt, legacy].filter(Boolean).sort().pop()
+    return { id: a.id, name: a.name, age: set ? diffDays(set.slice(0, 10), ref) : 999 }
+  })
+  const age = perAccount.length ? Math.max(...perAccount.map((p) => p.age)) : 999
+  const stale = perAccount.filter((p) => p.age > 7)
   reasons.push(age <= 7 ? { ok: true, text: `Soldes pointés avec ta banque il y a ${age === 0 ? 'moins d’un jour' : `${age} jour${age > 1 ? 's' : ''}`}.` }
-    : { ok: false, text: age >= 999 ? 'Tes soldes n’ont jamais été pointés avec ta banque.' : `Dernier pointage avec ta banque il y a ${age} jours.` })
+    : { ok: false, text: age >= 999 && stale.length === perAccount.length ? 'Tes soldes n’ont jamais été pointés avec ta banque.' : `À pointer : ${stale.map((p) => `${p.name} (${p.age >= 999 ? 'jamais' : `il y a ${p.age} j`})`).join(', ')}.` })
   const ov = monthOverview(data, ref)
   const lateIncome = ov.pending.filter((p) => p.recurring.kind === 'income' && p.date < ref)
   reasons.push(lateIncome.length ? { ok: false, text: `${lateIncome.length} revenu${lateIncome.length > 1 ? 's' : ''} attendu${lateIncome.length > 1 ? 's' : ''} pas encore confirmé${lateIncome.length > 1 ? 's' : ''} (${lateIncome.map((p) => p.recurring.name).join(', ')}) : la prévision suppose qu’il${lateIncome.length > 1 ? 's' : ''} arrive${lateIncome.length > 1 ? 'nt' : ''}.` }
@@ -186,7 +224,7 @@ export function reliability(data: AppData, ref: DateStr = today()) {
   reasons.push({ ok: true, text: `Dépenses courantes à venir estimées à ${fmt(ov.variableRemaining)} d’ici la fin du mois (estimation).` })
   const bad = reasons.filter((r) => !r.ok).length
   const level: 'bonne' | 'moyenne' | 'faible' = bad === 0 ? 'bonne' : bad === 1 ? 'moyenne' : 'faible'
-  return { level, reasons, reconciledDaysAgo: age }
+  return { level, reasons, reconciledDaysAgo: age, perAccount }
 }
 
 // ------------------------------------------------------------

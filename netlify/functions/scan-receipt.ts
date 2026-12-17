@@ -3,6 +3,7 @@
 import { admin, env, json, requireUser } from './_shared/server'
 
 const DAILY_LIMIT = 40
+const realDate = (d: unknown) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d
 
 const PROMPT = `Tu lis la photo d'un ticket de caisse ou d'une facture (souvent française).
 Réponds UNIQUEMENT avec un objet JSON, sans texte autour :
@@ -55,7 +56,7 @@ export default async (req: Request) => {
   return json({
     total: Number.isFinite(total) && total > 0 && total < 100000 ? Math.round(total * 100) / 100 : null,
     currency: /^[A-Z]{3}$/.test(parsed.currency ?? '') ? parsed.currency : 'EUR',
-    date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date ?? '') ? parsed.date : null,
+    date: realDate(parsed.date) ? parsed.date : null,
     merchant: typeof parsed.merchant === 'string' ? parsed.merchant.slice(0, 60) : null,
     category: typeof parsed.category === 'string' ? parsed.category.slice(0, 30) : null,
   })

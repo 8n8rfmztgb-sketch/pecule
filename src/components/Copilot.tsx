@@ -157,11 +157,14 @@ export function ReconcileSheet({ open, onClose }: { open: boolean; onClose: () =
   })
   const save = () => {
     let fixed = 0
+    const at = nowIso()
     for (const r of rows) {
-      if (!r.has || Math.abs(r.diff) < 0.01) continue
-      // L'écart est absorbé dans le solde de départ : l'historique des opérations ne change pas
-      upsert('accounts', { ...r.a, initialBalance: round2((r.a.initialBalance ?? 0) + r.diff) })
-      fixed++
+      if (!r.has) continue
+      // L'écart est absorbé dans le solde de départ : l'historique des opérations ne change pas.
+      // Chaque compte saisi est marqué « pointé » : la fiabilité se juge compte par compte.
+      const drift = Math.abs(r.diff) >= 0.01
+      upsert('accounts', { ...r.a, reconciledAt: at, ...(drift ? { initialBalance: round2((r.a.initialBalance ?? 0) + r.diff) } : {}) })
+      if (drift) fixed++
     }
     updateSettings({ lastReconciledAt: nowIso() })
     haptic(12)
@@ -202,6 +205,7 @@ export function TodayCard() {
           <button onClick={() => setSheet('calc')} className="press text-left" aria-label="Voir le détail du calcul">
             <p className="text-[12.5px] font-semibold text-muted">{a.over ? 'Dépassement aujourd’hui' : 'Tu peux dépenser aujourd’hui'}</p>
             <Money value={Math.abs(a.allowance)} className={cx('num mt-0.5 block text-[30px] font-bold leading-none tracking-tight', a.over && 'text-bad')} />
+            {a.limitedBy === 'cash' && <p className="mt-1 text-[12px] leading-snug text-warn">Limité par ton argent disponible {a.cash.nextIncome ? `jusqu’au ${fmtDate(a.cash.nextIncome.date, 'day')}` : 'jusqu’à la fin du mois'} (budget : {fmt(a.budgetPerDay)}/jour)</p>}
             <p className="mt-1 flex items-center gap-1 text-[12px] text-faint"><Icon name="Calculator" size={12} /> Voir le calcul</p>
           </button>
           <button onClick={() => setSheet('rel')} className="press flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11.5px] font-semibold ring-1 ring-line" aria-label={`Fiabilité ${rel.level}`}>

@@ -14,18 +14,20 @@ export async function rateToEur(c: string): Promise<{ rate: number; day: string;
   if (c === 'EUR') return { rate: 1, day: '', live: true }
   const today = new Date().toISOString().slice(0, 10)
   const cached = cachedRate(c)
-  if (cached?.day === today) return { ...cached, live: true }
+  if ((cached as any)?.fetched === today) return { rate: cached!.rate, day: cached!.day, live: true }
   try {
     const r = await fetch(`https://api.frankfurter.app/latest?from=${c}&to=EUR`)
     if (!r.ok) throw new Error()
     const j = await r.json()
     const rate = Number(j?.rates?.EUR)
     if (!(rate > 0)) throw new Error()
-    const v = { rate, day: today }
+    // La BCE publie les jours ouvrés : on garde la vraie date du taux
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(j?.date ?? '') ? j.date : today
+    const v = { rate, day, fetched: today }
     try { localStorage.setItem(key(c), JSON.stringify(v)) } catch { /* */ }
     return { ...v, live: true }
   } catch {
-    return cached ? { ...cached, live: false } : null
+    return cached ? { rate: cached.rate, day: cached.day, live: false } : null
   }
 }
 

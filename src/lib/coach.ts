@@ -1,3 +1,4 @@
+import { todayAllowance } from './copilot'
 // Coach financier local : règles de calcul déterministes, gratuites et hors ligne.
 // Chaque conseil est justifié par les données de l'utilisateur.
 
@@ -350,6 +351,7 @@ export function financialSummaryForAI(data: AppData, ref: DateStr = today()) {
       prelevements_a_venir: ov.billsRemaining, reste_a_vivre: ov.resteAVivre, budget_par_jour: ov.dailyBudget,
       solde_fin_mois_prevu: ov.forecastEnd, epargne_du_mois: ov.savedThisMonth,
     },
+    aujourd_hui: (() => { const a = todayAllowance(data, ref); return { peut_depenser: a.allowance, budget_par_jour: a.budgetPerDay, tresorerie_par_jour: a.cashPerDay, limite_par: a.limitedBy === 'cash' ? 'la trésorerie' : 'le budget', argent_reserve_coffres: a.cash.reserved, jours_avant_prochain_revenu: a.cash.days } })(),
     soldes: { disponible: bal.liquid, epargne: bal.savings, dettes: bal.debts, patrimoine_net: bal.netWorth },
     budgets: ov.statuses.map((s) => ({ nom: nm(s.label, 'Budget'), budget: s.effective, depense: s.spent, etat: s.state })),
     objectifs: alive(data.goals).filter((g) => !g.archived).map((g) => { const st = goalStats(data, g, ref); return { nom: nm(g.name, 'Objectif'), cible: g.target, epargne: st.saved, date_cible: g.targetDate, mensuel: g.monthlyPlan } }),

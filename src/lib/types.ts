@@ -25,6 +25,8 @@ export type AccountType =
   | 'credit'
 
 export interface Account extends Entity {
+  /** Dernier pointage de ce compte avec la banque */
+  reconciledAt?: string
   name: string
   type: AccountType
   /** Solde à la date balanceDate (les opérations antérieures ou égales y sont déjà incluses) */
@@ -56,6 +58,9 @@ export interface Transaction extends Entity {
   /** Dépense ou revenu en devise étrangère : montant et devise d'origine (amount reste en euros) */
   currency?: string
   originalAmount?: number
+  /** Taux appliqué (1 devise = x €) et date de ce taux */
+  fxRate?: number
+  fxDate?: DateStr
   date: DateStr
   categoryId?: ID
   subcategory?: string
