@@ -215,7 +215,7 @@ function AiConsentSheet({ open, onClose }: { open: boolean; onClose: () => void 
   return (
     <Sheet open={open} onClose={onClose} title="Activer l’IA avancée ?">
       <div className="space-y-3 text-[13.5px] leading-relaxed">
-        <p className="text-muted">À chaque question, l’IA (Claude, d’Anthropic) reçoit un <b>résumé chiffré</b> de ta situation : totaux du mois, soldes, budgets, objectifs. <b>Jamais la liste de tes opérations</b>, ni tes justificatifs.</p>
+        <p className="text-muted">À chaque question, l’IA (Gemini, de Google) reçoit un <b>résumé chiffré</b> de ta situation : totaux du mois, soldes, budgets, objectifs. <b>Jamais la liste de tes opérations</b>, ni tes justificatifs.</p>
         <Toggle checked={share.names} onChange={(v) => setShare({ ...share, names: v })} label="Partager les noms" desc="Noms de tes charges, budgets et objectifs. Sinon : « Charge 1 », « Objectif 2 »…" />
         <Toggle checked={share.profile} onChange={(v) => setShare({ ...share, profile: v })} label="Partager mon profil" desc="Âge, logement et projets, pour des conseils plus adaptés." />
         <details className="rounded-2xl bg-surface-2 p-3 ring-1 ring-line">

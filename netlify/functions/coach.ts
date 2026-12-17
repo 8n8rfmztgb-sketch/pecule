@@ -1,4 +1,5 @@
-// Coach IA avancé FACULTATIF. La clé API reste sur le serveur (variable ANTHROPIC_API_KEY).
+// Coach IA avancé FACULTATIF. La clé API reste sur le serveur, jamais dans le code :
+// GEMINI_API_KEY (Google, prioritaire) ou ANTHROPIC_API_KEY (Claude). AI_MODEL permet de changer de modèle.
 // Seul un résumé chiffré, sans nom ni libellé d'opération, est transmis au modèle.
 import { admin, env, json, requireUser } from './_shared/server'
 
@@ -14,8 +15,9 @@ Règles :
 
 export default async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'Méthode non autorisée' }, 405)
+  const geminiKey = env('GEMINI_API_KEY', false)
   const key = env('ANTHROPIC_API_KEY', false)
-  if (!key) return json({ error: "L'IA avancée n'est pas configurée sur le serveur." }, 503)
+  if (!geminiKey && !key) return json({ error: "L'IA avancée n'est pas configurée sur le serveur." }, 503)
   const user = await requireUser(req)
   if (!user) return json({ error: 'Non authentifié' }, 401)
 
@@ -43,16 +45,37 @@ export default async (req: Request) => {
   // L'API exige que la conversation commence par un message utilisateur
   while (messages.length && messages[0].role !== 'user') messages.shift()
 
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: env('AI_MODEL', false) || 'claude-haiku-5-5', max_tokens: 600, system: SYSTEM, messages }),
-  })
-  if (!r.ok) {
-    console.error('Erreur IA', r.status, await r.text())
-    return json({ error: "Le service d'IA est momentanément indisponible." }, 502)
+  let answer = ''
+  if (geminiKey) {
+    const ask = (model: string) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: messages.map((m: any) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+        generationConfig: { maxOutputTokens: 2048, temperature: 0.6 },
+      }),
+    })
+    let r = await ask(env('AI_MODEL', false) || 'gemini-3.8-flash')
+    if (r.status === 404) r = await ask('gemini-flash-latest') // modèle renommé : repli sur le dernier Flash
+    if (!r.ok) {
+      console.error('Erreur IA (Gemini)', r.status, (await r.text()).slice(0, 500))
+      return json({ error: r.status === 429 ? 'L’IA est très demandée, réessaie dans une minute.' : "Le service d'IA est momentanément indisponible." }, 502)
+    }
+    const out = await r.json()
+    answer = (out.candidates?.[0]?.content?.parts ?? []).filter((p: any) => typeof p.text === 'string' && !p.thought).map((p: any) => p.text).join('').trim()
+  } else {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': key!, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: env('AI_MODEL', false) || 'claude-haiku-5-5', max_tokens: 600, system: SYSTEM, messages }),
+    })
+    if (!r.ok) {
+      console.error('Erreur IA', r.status, await r.text())
+      return json({ error: "Le service d'IA est momentanément indisponible." }, 502)
+    }
+    const out = await r.json()
+    answer = (out.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n').trim()
   }
-  const out = await r.json()
-  const answer = (out.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n').trim()
   return json({ answer: answer || "Je n'ai pas pu formuler de réponse." })
 }
