@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useData, useStore } from '../lib/store'
@@ -28,6 +29,7 @@ export default function Accounts() {
 
   return (
     <Page title="Comptes" back right={<IconButton name="Plus" label="Nouveau compte" onClick={() => setEdit({ type: 'livret', color: COLORS[1], includeInNetWorth: true })} />}>
+      <SpaceLinks space="epargne" />
       <Card className="text-center">
         <p className="text-[13px] text-muted">Patrimoine net</p>
         <Amount value={bal.netWorth} className="block text-[34px] font-bold" />

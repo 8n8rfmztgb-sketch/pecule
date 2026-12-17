@@ -3,19 +3,27 @@ import { useLocation } from 'react-router-dom'
 import { Icon } from './icons'
 import { cx, haptic, spring } from './ui'
 
+// Cinq espaces : chaque écran existant appartient à l'un d'eux (aucune adresse supprimée)
 const TABS = [
   { to: '/', icon: 'House', label: 'Accueil' },
-  { to: '/transactions', icon: 'ArrowLeftRight', label: 'Activité' },
+  { to: '/transactions', icon: 'ArrowLeftRight', label: 'Dépenses' },
   { to: '+', icon: 'Plus', label: 'Ajouter' },
   { to: '/epargne', icon: 'PiggyBank', label: 'Épargne' },
-  { to: '/plus', icon: 'Menu', label: 'Menu' },
+  { to: '/avenir', icon: 'Rocket', label: 'Avenir' },
+  { to: '/coach', icon: 'Sparkles', label: 'Coach' },
 ]
 
-const MENU_ROUTES = ['/plus', '/budgets', '/stats', '/abonnements', '/calendrier', '/simulateur', '/comptes', '/revenus', '/defis', '/reglages', '/categories', '/cloud', '/import', '/coach', '/notifications', '/assistant', '/remboursements', '/bilan-annee']
+export const SPACES: Record<string, string[]> = {
+  '/transactions': ['/transactions', '/budgets', '/abonnements', '/calendrier', '/remboursements', '/revenus', '/import'],
+  '/epargne': ['/epargne', '/comptes', '/defis'],
+  '/avenir': ['/avenir', '/simulateur', '/envies'],
+  '/coach': ['/coach', '/assistant', '/bilans', '/stats', '/bilan-annee'],
+}
+const spaceOf = (path: string) => Object.keys(SPACES).find((k) => SPACES[k].includes(path)) ?? '/'
 
 export function BottomNav({ onAdd, onNavigate }: { onAdd: () => void; onNavigate: (p: string) => void }) {
   const { pathname } = useLocation()
-  const active = MENU_ROUTES.includes(pathname) ? '/plus' : pathname
+  const active = spaceOf(pathname)
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(env(safe-area-inset-bottom),10px)]">
       <div className="glass nav-solid mx-auto flex max-w-md items-center justify-between rounded-[26px] px-2 py-1.5">
@@ -34,12 +42,12 @@ export function BottomNav({ onAdd, onNavigate }: { onAdd: () => void; onNavigate
             <button
               key={t.to}
               onClick={() => { haptic(5); onNavigate(t.to) }}
-              className="relative flex w-[62px] flex-col items-center gap-0.5 py-1.5"
+              className="relative flex w-[54px] flex-col items-center gap-0.5 py-1.5"
               aria-current={active === t.to ? 'page' : undefined}
             >
               {active === t.to && <motion.span layoutId="nav-pill" transition={spring} className="absolute inset-0 rounded-[18px] bg-surface-2" />}
               <Icon name={t.icon} size={22} className={cx('relative transition-colors', active === t.to ? 'text-accent' : 'text-muted')} strokeWidth={active === t.to ? 2.3 : 1.9} />
-              <span className={cx('relative text-[10.5px] font-semibold', active === t.to ? 'text-ink' : 'text-muted')}>{t.label}</span>
+              <span className={cx('relative text-[10px] font-semibold', active === t.to ? 'text-ink' : 'text-muted')}>{t.label}</span>
             </button>
           ),
         )}

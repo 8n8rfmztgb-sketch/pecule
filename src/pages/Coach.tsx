@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -58,6 +59,7 @@ export default function Coach() {
   const insights = useMemo(() => generateInsights(data), [data])
   return (
     <Page title="Coach" subtitle="Analyse locale de tes données, sans jugement">
+      <SpaceLinks space="coach" />
       <Segmented className="mb-4" value={tab} onChange={setTab} options={[{ value: 'conseils', label: 'Conseils' }, { value: 'chat', label: 'Discussion' }, { value: 'bilans', label: 'Bilans' }]} />
       {tab === 'conseils' && (
         <div className="space-y-3">
@@ -80,6 +82,7 @@ function Chat() {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [consent, setConsent] = useState(false)
+  const [left, setLeft] = useState<number | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const aiAvailable = cloudConfigured && Boolean(user)
   const useAI = aiAvailable && data.settings.aiEnabled
@@ -96,15 +99,17 @@ function Chat() {
     try {
       if (useAI) {
         const r = await authedFetch('coach', { method: 'POST', body: JSON.stringify({ question: text, summary: financialSummaryForAI(data), history: history.slice(-8).map((m) => ({ role: m.role, content: m.text })) }) })
-        if (!r.ok) throw new Error(await r.text())
-        const j = await r.json()
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(j.error || 'indisponible')
+        if (typeof j.left === 'number') setLeft(j.left)
         setMsgs((m) => [...m, { role: 'assistant', text: j.answer, source: 'ia' }])
       } else {
         await new Promise((r) => setTimeout(r, 450))
         setMsgs((m) => [...m, { role: 'assistant', text: answerLocally(text, data), source: 'local' }])
       }
     } catch (e) {
-      setMsgs((m) => [...m, { role: 'assistant', text: answerLocally(text, data) + "\n\n(L'IA avancée est indisponible : réponse calculée localement.)", source: 'local' }])
+      const why = e instanceof Error && e.message && e.message !== 'indisponible' ? e.message : 'L’IA avancée est indisponible'
+      setMsgs((m) => [...m, { role: 'assistant', text: answerLocally(text, data) + `\n\n(${why} : réponse calculée localement.)`, source: 'local' }])
     } finally {
       setBusy(false)
     }
@@ -118,7 +123,7 @@ function Chat() {
           <span className={cx('grid h-9 w-9 place-items-center rounded-xl', useAI ? 'grad-accent text-white' : 'bg-surface-2 text-accent')}><Icon name={useAI ? 'Sparkles' : 'Bot'} size={18} /></span>
           <div className="min-w-0 flex-1">
             <p className="text-[13.5px] font-semibold">{useAI ? 'IA avancée activée' : 'Coach local (gratuit, hors ligne)'}</p>
-            <p className="text-[12px] text-muted">{aiAvailable ? 'Seul un résumé chiffré est envoyé, jamais tes opérations. Tu choisis ce qui est partagé.' : 'IA avancée facultative : nécessite un compte et une clé côté serveur.'}</p>
+            <p className="text-[12px] text-muted">{aiAvailable ? 'Seul un résumé chiffré est envoyé, jamais tes opérations. Tu choisis ce qui est partagé.' + (left !== null && useAI ? ` ${left} question${left > 1 ? 's' : ''} IA restante${left > 1 ? 's' : ''} aujourd’hui.` : '') : 'IA avancée facultative : nécessite un compte et une clé côté serveur.'}</p>
           </div>
           {aiAvailable && (
             <button onClick={() => (useAI ? updateSettings({ aiEnabled: false }) : setConsent(true))} className={cx('rounded-full px-3 py-1.5 text-[12px] font-semibold', useAI ? 'bg-surface-2' : 'grad-accent text-white')}>{useAI ? 'Local' : 'Activer'}</button>

@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { useData, useStore } from '../lib/store'
@@ -23,6 +24,7 @@ export default function Budgets() {
 
   return (
     <Page title="Budgets" back right={<IconButton name="Plus" label="Nouveau budget" onClick={() => setEdit({ amount: 50, rollover: false })} />}>
+      <SpaceLinks space="depenses" />
       <div className="mb-3 flex items-center justify-between">
         <button aria-label="Mois précédent" onClick={() => setMk(shiftMonth(mk, -1))} className="press glass grid h-9 w-9 place-items-center rounded-full"><Icon name="ChevronLeft" size={18} /></button>
         <span className="text-[15px] font-semibold">{capitalize(monthName(mk))}</span>

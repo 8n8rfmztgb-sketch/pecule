@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useData, useStore } from '../lib/store'
 import type { Accent, AppData, AppStyle } from '../lib/types'
 import { inspectBackup, migrate } from '../lib/merge'
+import { decryptExport, encryptExport, isEncryptedExport } from '../lib/vault-file'
 import { exportTransactionsCsv } from '../lib/csv'
 import { supabase } from '../lib/supabase'
 import { fmt, fmtDate, parseAmount, sha256, today } from '../lib/utils'
@@ -60,11 +61,34 @@ export default function SettingsPage() {
     download(`pecule-sauvegarde-${today()}.json`, JSON.stringify({ app: 'Pécule', exportedAt: new Date().toISOString(), data }, null, 2), 'application/json')
     toast('Sauvegarde téléchargée')
   }
+  const [pw, setPw] = useState<null | { mode: 'export' } | { mode: 'import'; obj: any }>(null)
+  const [pwVal, setPwVal] = useState('')
+  const [pwVal2, setPwVal2] = useState('')
+  const submitPw = async () => {
+    if (!pw) return
+    if (pw.mode === 'export') {
+      if (pwVal.length < 8) return toast('8 caractères minimum', 'error')
+      if (pwVal !== pwVal2) return toast('Les deux mots de passe sont différents', 'error')
+      const file = await encryptExport(JSON.stringify({ app: 'Pécule', exportedAt: new Date().toISOString(), data }), pwVal)
+      download(`pecule-sauvegarde-protegee-${today()}.json`, file, 'application/json')
+      toast('Sauvegarde protégée téléchargée')
+    } else {
+      try { const obj = await decryptExport(pw.obj, pwVal); setPw(null); setPwVal(''); await restoreObj(obj); return } catch (e) { return toast(e instanceof Error ? e.message : 'Fichier illisible', 'error') }
+    }
+    setPw(null); setPwVal(''); setPwVal2('')
+  }
   const restore = async (f?: File) => {
     if (!f) return
     try {
       if (f.size > 25_000_000) return toast('Fichier trop lourd pour une sauvegarde Pécule', 'error')
       const obj = JSON.parse(await f.text())
+      if (isEncryptedExport(obj)) { setPwVal(''); setPw({ mode: 'import', obj }); return }
+      await restoreObj(obj)
+    } catch { toast('Fichier illisible', 'error') }
+    finally { if (fileRef.current) fileRef.current.value = '' }
+  }
+  const restoreObj = async (obj: any) => {
+    try {
       const d: AppData = obj?.data && typeof obj.data === 'object' && !Array.isArray(obj.data) ? obj.data : obj
       const check = inspectBackup(d)
       if (!check.ok) return toast(`Fichier refusé : ${check.errors[0]}`, 'error')
@@ -134,6 +158,7 @@ export default function SettingsPage() {
             </button>
           ))}
         </div>
+        <Toggle checked={Boolean(s.essential)} onChange={(v) => updateSettings({ essential: v })} label="Accueil essentiel" desc="Seulement le solde, le disponible du jour, les échéances et les dernières opérations" />
         <Toggle checked={s.haptics} onChange={(v) => updateSettings({ haptics: v })} label="Retours haptiques" desc="Vibrations légères (Android ; non prises en charge par Safari iOS)" />
         <Toggle checked={s.gamification} onChange={(v) => updateSettings({ gamification: v })} label="Défis et récompenses" desc="Gamification facultative" />
         <Toggle checked={!s.orb?.hidden} onChange={(v) => updateSettings({ orb: { ...s.orb, hidden: !v } })} label="Bulle de l’assistant" desc="Fais-la glisser pour la coller à gauche ou à droite" />
@@ -177,8 +202,10 @@ export default function SettingsPage() {
 
       <SectionTitle>Mes données</SectionTitle>
       <Card className="!py-1">
-        <Row icon="History" color="#a78bfa" title="Sauvegardes automatiques" subtitle="Une par jour, 7 jours gardés · revenir en arrière" chevron onClick={() => setBackups(true)} />
-        <Row icon="Download" color="var(--good)" title="Exporter une sauvegarde complète" subtitle="Fichier JSON, restaurable" onClick={exportJson} />
+        <Row icon="History" color="#a78bfa" title="Sauvegardes automatiques" subtitle="Une par jour d’ouverture, 7 gardées · revenir en arrière" chevron onClick={() => setBackups(true)} />
+        <Row icon="Stethoscope" color="#34d399" title="Diagnostic" subtitle="Synchro, sauvegardes, pointage, quota IA" chevron onClick={() => nav('/diagnostic')} />
+        <Row icon="Lock" color="var(--good)" title="Exporter une sauvegarde protégée" subtitle="Chiffrée par ton mot de passe : illisible sans lui" onClick={() => { setPwVal(''); setPwVal2(''); setPw({ mode: 'export' }) }} />
+        <Row icon="Download" color="var(--good)" title="Exporter une sauvegarde complète" subtitle="Fichier JSON lisible, à garder en lieu sûr" onClick={exportJson} />
         <Row icon="Upload" color="#38bdf8" title="Restaurer une sauvegarde" onClick={() => fileRef.current?.click()} />
         <Row icon="FileUp" color="#fbbf24" title="Exporter les opérations (CSV)" subtitle="Compatible Excel / Numbers" onClick={() => download(`pecule-operations-${today()}.csv`, exportTransactionsCsv(data), 'text/csv;charset=utf-8')} />
         <Row icon="Sparkles" color="#f472b6" title={isDemo() ? 'Quitter le mode démonstration' : 'Mode démonstration'} subtitle={isDemo() ? 'Retrouver tes vraies données' : 'Montrer l’app avec des données d’exemple, sans toucher aux tiennes'} onClick={toggleDemo} />
@@ -206,6 +233,14 @@ export default function SettingsPage() {
         </div>
       </Sheet>
     <BackupsSheet open={backups} onClose={() => setBackups(false)} />
+      <Sheet open={pw !== null} onClose={() => setPw(null)} title={pw?.mode === 'export' ? 'Sauvegarde protégée' : 'Fichier protégé'}>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submitPw() }}>
+          <p className="text-[13.5px] leading-relaxed text-muted">{pw?.mode === 'export' ? 'Choisis un mot de passe d’au moins 8 caractères. Pécule ne le garde pas : sans lui, personne ne pourra ouvrir ce fichier, toi compris.' : 'Ce fichier est protégé. Saisis le mot de passe choisi lors de l’export.'}</p>
+          <input className="field" type="password" autoComplete={pw?.mode === 'export' ? 'new-password' : 'current-password'} placeholder="Mot de passe" aria-label="Mot de passe" value={pwVal} onChange={(e) => setPwVal(e.target.value)} />
+          {pw?.mode === 'export' && <input className="field" type="password" autoComplete="new-password" placeholder="Confirme le mot de passe" aria-label="Confirmation du mot de passe" value={pwVal2} onChange={(e) => setPwVal2(e.target.value)} />}
+          <Button type="submit" className="w-full" icon={pw?.mode === 'export' ? 'Download' : 'Lock'}>{pw?.mode === 'export' ? 'Télécharger' : 'Ouvrir'}</Button>
+        </form>
+      </Sheet>
     </Page>
   )
 }

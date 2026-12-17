@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { motion } from 'framer-motion'
 import { useEffect, useMemo } from 'react'
 import { useData, useStore } from '../lib/store'
@@ -34,6 +35,7 @@ export default function Challenges() {
   if (!data.settings.gamification) {
     return (
       <Page title="Défis" back>
+        <SpaceLinks space="epargne" />
         <Card className="space-y-3 text-center">
           <Icon name="Trophy" size={32} className="mx-auto text-accent" />
           <p className="text-[15px] font-semibold">La gamification est désactivée</p>

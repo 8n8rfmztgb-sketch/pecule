@@ -31,6 +31,7 @@ export default function Menu() {
     ['Calculator', 'Simulateur', 'Achat, crédit, autonomie…', '/simulateur'],
     ['WalletCards', 'Comptes et patrimoine', '', '/comptes'],
     ['Trophy', 'Défis et récompenses', 'Journées sans dépense, badges', '/defis'],
+    ['Stethoscope', 'Diagnostic', 'Synchro, sauvegardes, pointage, quota IA', '/diagnostic'],
     ['Bell', 'Notifications', 'Historique et réglages', '/notifications'],
     ['Settings', 'Réglages', 'Profil, thème, données, sécurité', '/reglages'],
   ]

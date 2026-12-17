@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { useData } from '../lib/store'
@@ -92,6 +93,7 @@ export default function Stats() {
 
   return (
     <Page title="Statistiques" back>
+      <SpaceLinks space="coach" />
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
         {PERIODS.map((x) => <Pill key={x.v} active={p === x.v} onClick={() => setP(x.v)}>{x.l}</Pill>)}
       </div>

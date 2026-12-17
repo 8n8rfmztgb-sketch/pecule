@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { useMemo, useState } from 'react'
 import { useData } from '../lib/store'
 import { monthlyReport, weeklyReport } from '../lib/coach'
@@ -18,6 +19,7 @@ export default function Reports() {
 
   return (
     <Page title="Bilans" back>
+      <SpaceLinks space="coach" />
       <Segmented value={tab} onChange={setTab} options={[{ value: 'semaine', label: 'Semaine' }, { value: 'mois', label: 'Mois' }]} />
       {tab === 'semaine' ? (
         <>

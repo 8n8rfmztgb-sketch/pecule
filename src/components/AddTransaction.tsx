@@ -7,6 +7,7 @@ import { PAYMENT_METHODS } from '../lib/defaults'
 import { addDays, fmt, parseAmount, round2, today } from '../lib/utils'
 import { compressImage, deleteReceipt, loadReceiptUrl, saveReceipt } from '../lib/receipts'
 import { authedFetch, cloudConfigured } from '../lib/supabase'
+import { parseExpress } from '../lib/express'
 import { CURRENCIES, CURRENCY_SYMBOL, lastCurrency, rateToEur, rememberCurrency } from '../lib/fx'
 import { Icon } from './icons'
 import { AdvisorBubble } from './AssistantOrb'
@@ -132,6 +133,18 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
     } finally { setScanning(false); if (scanRef.current) scanRef.current.value = '' }
   }
 
+  const [express, setExpress] = useState('')
+  const applyExpress = () => {
+    const e = parseExpress(express, alive(data.categories), today())
+    if (!e.amount) { setErr('Je n’ai pas trouvé de montant : écris par exemple « café 3,50 »'); haptic(30); return }
+    setKind(e.kind)
+    setAmountStr(String(e.amount).replace('.', ','))
+    setDate(e.date)
+    if (e.label) setDescription(e.label)
+    if (e.categoryId) { setCategoryId(e.categoryId); setSub(e.subcategory) }
+    setExpress(''); setErr(''); haptic()
+  }
+
   const onPhoto = async (f?: File) => {
     if (!f) return
     const blob = await compressImage(f)
@@ -246,6 +259,14 @@ function AddForm({ edit, initialKind, preset, onDone }: { edit?: Transaction; in
     <div className="space-y-5 pb-6">
       {confirmNode}
       <Segmented value={kind} onChange={setKind} options={[{ value: 'expense', label: 'Dépense' }, { value: 'income', label: 'Revenu' }, { value: 'transfer', label: 'Transfert' }]} />
+
+      {/* Saisie express : une phrase, tout se remplit (sur le téléphone, sans IA) */}
+      {!edit && (
+        <form onSubmit={(e) => { e.preventDefault(); applyExpress() }} className="flex gap-2">
+          <input className="field flex-1 !py-2.5 text-[14px]" placeholder="Écris : café 3,50 hier" aria-label="Saisie express" value={express} onChange={(e) => setExpress(e.target.value)} enterKeyHint="go" />
+          {express.trim() && <Button size="sm" type="submit" icon="Zap">Remplir</Button>}
+        </form>
+      )}
 
       {/* Montant */}
       <div className="flex flex-col items-center pt-2">

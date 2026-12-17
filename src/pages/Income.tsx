@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { useMemo, useState } from 'react'
 import { useData, useStore } from '../lib/store'
 import type { Recurring } from '../lib/types'
@@ -20,6 +21,7 @@ export default function Income() {
 
   return (
     <Page title="Revenus" back right={<IconButton name="Plus" label="Nouveau revenu récurrent" onClick={() => setEdit({ kind: 'income', categoryId: 'inc-salaire' })} />}>
+      <SpaceLinks space="depenses" />
       <div className="grid grid-cols-2 gap-3">
         <Card className="!p-3.5"><p className="text-[12px] text-muted">Reçus ce mois</p><Money value={sum(received.map((r) => r.amount))} className="text-[22px] font-bold text-good" /></Card>
         <Card className="!p-3.5"><p className="text-[12px] text-muted">Encore prévus</p><Money value={sum(pending.map((p) => p.amount))} className="text-[22px] font-bold" /></Card>

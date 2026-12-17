@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { useData } from '../lib/store'
@@ -40,6 +41,7 @@ export default function Simulator() {
   const cur = TABS.find((t) => t.v === tab)!
   return (
     <Page title="Simulateur" back subtitle="Aucune simulation ne modifie tes données réelles">
+      <SpaceLinks space="avenir" />
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {TABS.map((t) => <Pill key={t.v} active={tab === t.v} onClick={() => setTab(t.v)}>{t.l}</Pill>)}
       </div>

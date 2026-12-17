@@ -1,6 +1,7 @@
 // « Mon avenir » : ce que Pécule t'a fait gagner, projection du patrimoine,
 // centre de décision (scénarios, stress test, journal) et droits à vérifier.
 
+import { SpaceLinks } from '../components/SpaceLinks'
 import { useMemo, useState } from 'react'
 import { useData, useStore } from '../lib/store'
 import type { Scenario, ScenarioItem } from '../lib/types'
@@ -27,7 +28,8 @@ export default function Future() {
   const journal = scenarios.filter((s) => s.decision)
 
   return (
-    <Page title="Mon avenir" back>
+    <Page title="Avenir">
+      <SpaceLinks space="avenir" />
       {/* Ce que Pécule t'a fait gagner */}
       <Card className="!p-4">
         <p className="text-[13px] text-muted">Pécule t’a fait gagner</p>

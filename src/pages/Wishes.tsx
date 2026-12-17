@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { useMemo, useState } from 'react'
 import { useData, useStore } from '../lib/store'
 import { canAfford, wishStats } from '../lib/copilot'
@@ -41,6 +42,7 @@ export default function Wishes() {
 
   return (
     <Page title="Liste d’envies" back right={<Button size="sm" icon="Plus" onClick={() => setAdding(true)}>Ajouter</Button>}>
+      <SpaceLinks space="avenir" />
       <Card className="flex items-center gap-3">
         <span className="grid h-11 w-11 place-items-center rounded-2xl bg-good/15 text-good"><Icon name="PiggyBank" size={20} /></span>
         <div><p className="text-[13px] text-muted">Achats évités grâce au temps de réflexion</p><Money value={st.avoided} className="text-[22px] font-bold" /></div>

@@ -1,4 +1,5 @@
 // Suivi des remboursements : qui te doit quoi, et ce que tu dois.
+import { SpaceLinks } from '../components/SpaceLinks'
 import { useState } from 'react'
 import { useData, useStore } from '../lib/store'
 import type { Iou } from '../lib/types'
@@ -26,6 +27,7 @@ export default function Ious() {
   }
   return (
     <Page title="Remboursements" back right={<IconButton name="Plus" label="Ajouter" onClick={() => setEdit({ direction: 'owed_to_me', date: t })} />}>
+      <SpaceLinks space="depenses" />
       <div className="grid grid-cols-2 gap-3">
         <Card className="!p-3.5"><p className="text-[12px] text-muted">On te doit</p><Money value={s.owed} className="text-[22px] font-bold text-good" /></Card>
         <Card className="!p-3.5"><p className="text-[12px] text-muted">Tu dois</p><Money value={s.owe} className="text-[22px] font-bold" /></Card>

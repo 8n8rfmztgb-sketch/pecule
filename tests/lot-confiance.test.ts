@@ -99,3 +99,34 @@ describe('sauvegardes et synchronisation (lot A)', () => {
     expect(final.transactions.some((t) => t.id === 'pendant')).toBe(true)
   })
 })
+
+import { parseExpress } from '../src/lib/express'
+import { buildExampleData } from '../src/lib/defaults'
+describe('saisie express', () => {
+  const cats = buildExampleData().categories
+  it('café 3,50 hier', () => {
+    const e = parseExpress('café 3,50 hier', cats, '2026-12-17')
+    expect(e.amount).toBe(3.5); expect(e.date).toBe('2026-12-16'); expect(e.label).toBe('Café'); expect(e.kind).toBe('expense')
+  })
+  it('+900 salaire le 3', () => {
+    const e = parseExpress('+900 salaire le 3', cats, '2026-12-17')
+    expect(e.amount).toBe(900); expect(e.kind).toBe('income'); expect(e.date).toBe('2026-12-03')
+  })
+  it('un jour du mois pas encore arrivé désigne le mois précédent ; une date impossible est ignorée', () => {
+    expect(parseExpress('resto 20 le 25', cats, '2026-12-17').date).toBe('2026-11-25')
+    expect(parseExpress('resto 20 le 31/02', cats, '2026-12-17').date).toBe('2026-12-17')
+  })
+  it('lundi = le dernier lundi passé', () => {
+    expect(parseExpress('essence 60 lundi', cats, '2026-12-17').date).toBe('2026-12-14')
+  })
+})
+
+import { decryptExport, encryptExport, isEncryptedExport } from '../src/lib/vault-file'
+describe('export protégé', () => {
+  it('se relit avec le bon mot de passe, et pas avec un autre', async () => {
+    const f = JSON.parse(await encryptExport(JSON.stringify({ a: 1 }), 'secret-123'))
+    expect(isEncryptedExport(f)).toBe(true)
+    expect((await decryptExport(f, 'secret-123')).a).toBe(1)
+    await expect(decryptExport(f, 'mauvais')).rejects.toThrow('Mot de passe incorrect')
+  })
+})

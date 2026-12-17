@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { useData } from '../lib/store'
@@ -49,6 +50,7 @@ export default function CalendarPage() {
 
   return (
     <Page title="Calendrier" back>
+      <SpaceLinks space="depenses" />
       <Card>
         <div className="mb-3 flex items-center justify-between">
           <button aria-label="Mois précédent" onClick={() => setMk(shiftMonth(mk, -1))} className="press grid h-9 w-9 place-items-center rounded-full bg-surface-2"><Icon name="ChevronLeft" size={18} /></button>

@@ -237,6 +237,8 @@ export type AppStyle = 'aurore' | 'minimal' | 'brutal' | 'emeraude' | 'pastel'
 export type Accent = 'indigo' | 'emeraude' | 'corail' | 'ambre' | 'ocean' | 'rose'
 
 export interface Settings {
+  /** Accueil épuré */
+  essential?: boolean
   updatedAt: string
   /** Ton de l'assistant */
   coachTone?: 'bienveillant' | 'pragmatique' | 'exigeant'

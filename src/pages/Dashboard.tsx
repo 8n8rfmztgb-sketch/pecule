@@ -54,19 +54,23 @@ export default function Dashboard() {
   const name = data.settings.firstName
   const forgotten = subscriptions(data, t).filter((s) => s.forgotten).length
   const ious = useMemo(() => iouSummary(data, t), [data, t])
+  // Mode essentiel : l'accueil ne garde que l'indispensable (solde, disponible du jour, échéances, dernières opérations)
+  const essential = Boolean(data.settings.essential)
 
   return (
     <div className="safe-top pb-nav mx-auto max-w-xl px-4">
       <MonthGauge />
       {/* En-tête */}
       <header className="flex items-center justify-between pb-4 pt-1">
-        <div>
+        <div className="min-w-0">
           <p className="text-[13px] font-medium text-muted">{capitalize(fmtDate(t, 'long'))}</p>
-          <h1 className="text-[26px] font-bold tracking-tight">{hello}{name ? `, ${name}` : ''}</h1>
+          <h1 className="truncate text-[26px] font-bold tracking-tight">{hello}{name ? `, ${name}` : ''}</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-1.5">
           <IconButton name={data.settings.hideAmounts ? 'EyeOff' : 'Eye'} label="Mode discret" onClick={() => updateSettings({ hideAmounts: !data.settings.hideAmounts })} />
           <IconButton name="Bell" label="Notifications" badge={unread} onClick={() => nav('/notifications')} />
+          <IconButton name="LayoutGrid" label="Tout Pécule" onClick={() => nav('/plus')} />
+          <IconButton name="Settings" label="Réglages" onClick={() => nav('/reglages')} />
         </div>
       </header>
 
@@ -144,6 +148,7 @@ export default function Dashboard() {
         ))}
       </AnimatePresence>
 
+      {!essential && (<>
       {/* Indicateurs clés */}
       <SectionTitle>{capitalize(monthName(ov.mk))}</SectionTitle>
       <div className="grid grid-cols-2 gap-3">
@@ -195,6 +200,7 @@ export default function Dashboard() {
           </div>
         ))}
       </Card>
+      </>)}
 
       {/* Prochains prélèvements */}
       <SectionTitle action="Calendrier" onAction={() => nav('/calendrier')}>Prochaines échéances</SectionTitle>
@@ -236,6 +242,7 @@ export default function Dashboard() {
         })}
       </Card>
 
+      {!essential && (<>
       {ious.open.length > 0 && (
         <Card className="mt-3 flex items-center gap-3 !p-3.5" onClick={() => nav('/remboursements')}>
           <CatIcon icon="HandCoins" color="#38bdf8" />
@@ -272,6 +279,7 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+      </>)}
 
       <ScoreSheet open={scoreOpen} onClose={() => setScoreOpen(false)} score={score} />
     </div>

@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { useMemo, useState } from 'react'
 import { useData, useStore } from '../lib/store'
 import type { Recurring } from '../lib/types'
@@ -22,6 +23,7 @@ export default function Subscriptions() {
 
   return (
     <Page title="Abonnements" back right={<IconButton name="Plus" label="Ajouter" onClick={() => setEdit({ isSubscription: true, kind: 'expense', categoryId: data.categories.find((c) => c.name === 'Abonnements')?.id })} />}>
+      <SpaceLinks space="depenses" />
       <div className="grid grid-cols-2 gap-3">
         <Card className="!p-3.5"><p className="text-[12px] text-muted">Par mois</p><Money value={monthly} className="text-[22px] font-bold" /></Card>
         <Card className="!p-3.5"><p className="text-[12px] text-muted">Coût annuel cumulé</p><Money value={monthly * 12} className="text-[22px] font-bold text-accent" /></Card>

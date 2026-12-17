@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { AnimatePresence, motion, useMotionValue, useTransform } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -94,7 +95,8 @@ export default function Transactions() {
   }
 
   return (
-    <Page title="Activité" right={<div className="flex gap-2"><IconButton name="FileUp" label="Importer un relevé CSV" onClick={() => nav('/import')} /><IconButton name="Download" label="Exporter en CSV" onClick={exportCsv} /></div>}>
+    <Page title="Dépenses" right={<div className="flex gap-2"><IconButton name="FileUp" label="Importer un relevé CSV" onClick={() => nav('/import')} /><IconButton name="Download" label="Exporter en CSV" onClick={exportCsv} /></div>}>
+      <SpaceLinks space="depenses" />
       {confirmNode}
       <div className="flex gap-2">
         <div className="relative flex-1">

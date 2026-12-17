@@ -1,3 +1,4 @@
+import { SpaceLinks } from '../components/SpaceLinks'
 import { motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { useData, useStore } from '../lib/store'
@@ -24,6 +25,7 @@ export default function Goals() {
 
   return (
     <Page title="Épargne" right={<IconButton name="Plus" label="Nouvel objectif" onClick={() => setEdit({})} />}>
+      <SpaceLinks space="epargne" />
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="grad-hero relative overflow-hidden rounded-[26px] p-5 text-white">
         <div className="pointer-events-none absolute -bottom-10 -right-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
         <p className="text-[13px] text-white/75">Épargne totale</p>
